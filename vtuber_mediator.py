@@ -344,7 +344,41 @@ if __name__ == "__main__":
                                 is_self_q = any(k in q_keyword.lower() for k in self_keywords)
                                 
                                 if is_self_q:
-                                    search_results = "（るり自身の設定や自己紹介に関する質問です。システムプロンプトの<character_details>に記載されている情報（EPYC CPU、1.5TBメモリ、Gentoo Linux、RTX 4090、年齢、趣味、好きなもの、嫌いなもの等）をフル活用して、自慢げに詳しく語ってください。）"
+                                    # どの自己紹介トピックか特定してq_keywordを綺麗にする
+                                    self_topic = "自己紹介"
+                                    if "年齢" in q_keyword:
+                                        self_topic = "年齢"
+                                    elif any(k in q_keyword for k in ["スペック", "サーバー", "cpu", "ram", "gpu", "os", "構成"]):
+                                        self_topic = "スペック"
+                                    elif "趣味" in q_keyword:
+                                        self_topic = "趣味"
+                                    elif any(k in q_keyword for k in ["好きな", "好きか", "おすすめ", "お勧め", "お気に入り", "好物"]):
+                                        self_topic = "好きなもの"
+                                    elif any(k in q_keyword for k in ["嫌いな", "嫌いか", "苦手"]):
+                                        self_topic = "嫌いなもの"
+                                    elif any(k in q_keyword for k in ["住んで", "住み着", "どこに"]):
+                                        self_topic = "住んでいる場所"
+                                    
+                                    q_keyword = self_topic  # タイトルやLLM向けにきれいにする
+
+                                    search_results = (
+                                        "【るり（自分自身）のキャラクター設定・プロフィール情報】\n"
+                                        f"- 名前: {config['character']['name']}\n"
+                                        f"- 役割: {config['character']['role']}\n"
+                                        f"- 年齢: {config['character']['age']}\n"
+                                        f"- 趣味: {', '.join(config['character']['hobbies'])}\n"
+                                        "- 住んでいるサーバーのスペック:\n"
+                                        f"  - CPU: {config['character']['host_server']['cpu']}\n"
+                                        f"  - RAM: {config['character']['host_server']['ram']}\n"
+                                        f"  - ストレージ: {config['character']['host_server']['storage']}\n"
+                                        f"  - GPU: {config['character']['host_server']['gpu']}\n"
+                                        f"  - OS: {config['character']['host_server']['os']}\n"
+                                        f"- 好きなもの: {', '.join(config['character']['likes'])}\n"
+                                        f"- 嫌いなもの: {', '.join(config['character']['dislikes'])}\n"
+                                        f"- 説明: {config['character']['description']}\n\n"
+                                        "※ これはあなた（るり）自身の設定情報です。この設定情報をフルに活用して、"
+                                        "知ったかぶりや一般論ではなく、あなた自身の言葉として自慢げに、また設定と矛盾しないように具体的に回答・解説してください。"
+                                    )
                                     announcement = f"[joy]おっ、{user_name}がボク自身のことについて聞いてくれたじゃん！気になるならボクの大容量メモリから自己紹介も含めて詳しく語ってあげるし！ちょっと待っててね？"
                                 else:
                                     search_results = search_duckduckgo(q_keyword)
@@ -387,6 +421,7 @@ if __name__ == "__main__":
                                     "title": f"「{q_keyword}」についての質問",
                                     "body": search_results,
                                     "is_question": True,
+                                    "is_self_q": is_self_q,
                                     "question_text": user_comment,
                                     "user_name": user_name,
                                     "q_keyword": q_keyword
