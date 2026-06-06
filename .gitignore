@@ -5,3 +5,5 @@ __pycache__/
 pycdc_temp/
 ruri_status.json
 
+client_secret.json
+youtube_token.json
