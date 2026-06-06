@@ -174,3 +174,9 @@ ollama:
   model: "dsasai/llama3-elyza-jp-8b:latest" # バックエンドLLMモデル名
   api_url: "http://localhost:11434/api/chat"
 
+
+# YouTubeチャット投稿設定
+youtube_chat:
+  enabled: true
+  client_secrets_file: "client_secrets.json"
+  token_file: "youtube_token.json"

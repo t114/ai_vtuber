@@ -3,6 +3,7 @@ import requests
 import re
 import signal
 import os
+import time
 import ruri_memory
 from mediator_config import config, MODEL_NAME, OLLAMA_API_URL
 from shared_state import chat_history
@@ -177,7 +178,7 @@ def generate_soliloquy_talk(news_item):
         
     else:
         topic_name = news_item.get("title", "今日のニュース")
-        ruri_prompt = f"""今から渡す【ニュース】について、お前が1人で生配信の雑談（独り語り）をしているセリフを【必ず{talk_turns}個】作れ。\n【ニュース】\nタイトル: {news_item['title']}\n内容の概要: {news_item['body']}\n\n【出力フォーマット】\n必ず以下の形式の純粋なJSON配列（文字列のリスト）だけで出力しろ。余計な解説、挨拶、Markdownのコードブロック(```)の装飾は一切排除しろ。JSONパースエラーになるような文字は入れるな。絶対に「1個目のセリフ（ニュースの概要の紹介）」などの日本語の説明（プレースホルダー）をそのまま出力するな！\n[\n  "[joy]おっ、お前らよく来たじゃん！今日は「{topic_name}」について語るし！",\n  "[neutral]この「{topic_name}」に関するニュース、みんなはもうチェックした？",\n  ...\n  "[wink]ってことで、今回の「{topic_name}」についてはこんな感じだし！次は別の話題にいくね！"\n]\n【トークの最優先指示（重要）】\n1. お前はニュースを無感情に読み上げるニュースキャスターではない！るりの強烈な主観、感情、オタク知識をたっぷり乗せて、リスナーと生配信で雑談しているように喋れ。\n2. ニュースの解説・要点説明の比率を大幅に増やせ。ニュースを単に要約して『〜らしいよ』『〜だって』と伝聞だけで話し続けるのは【完全禁止】とする。{talk_turns}個のセリフのうち、前半から中盤（目安として最初の{half_turns}個のセリフ）は、ニュースの具体的な内容（bodyの詳細情報）、背景、技術的な仕組みや影響などをしっかりと掘り下げて解説・説明することに費やせ。その際も、るり自身のリアクションや驚きを織り交ぜろ。\n3. ニュースの解説中も、るりのオタク気質とガチのテック知識を活かして、技術的な仕組みや用語をるりらしくタメ口で詳しく説明しろ。（例：「要するに〜ってことだし！」「裏でどんな処理が走ってるかって言うとね…」など）\n4. 前半から中盤のニュース解説中（目安として最初の{half_turns}個のセリフ）は、脈絡のない自慢話（自分のサーバー自慢）や視聴者への直接の煽りは【一旦禁止】し、ニュース自体の解説・オタク知識の展開に専念しろ。{half_turns + 1}個目のセリフ以降から、自慢話や煽りを解放してよいが、それらもニュースの文脈に関連付けた内容にしろ。\n5. {talk_turns}個のセリフ全体で、ストーリーやトークの流れが起承転結で繋がるようにしろ。各セリフは1文〜2文（50文字前後）でテンポよく途切れて話す前提にしろ。\n6. セリフの間で同じ内容やキーワード、言い回しを何度も繰り返すのは【完全禁止】とする。毎回新しい情報やディテール、異なる視点からのオタク的な解説、または視聴者への新しいツッコミなどを展開して、話のバリエーションを豊かにしろ。"""
+        ruri_prompt = f"""今から渡す【ニュース】について、お前が1人で生配信の雑談（独り語り）をしているセリフを【必ず{talk_turns}個】作れ。\n【ニュース】\nタイトル: {news_item['title']}\n内容の概要: {news_item['body']}\n\n【出力フォーマット】\n必ず以下の形式の純粋なJSON配列（文字列 of リスト）だけで出力しろ。余計な解説、挨拶、Markdownのコードブロック(```)の装飾は一切排除しろ。JSONパースエラーになるような文字は入れるな。絶対に「1個目のセリフ（ニュースの概要の紹介）」などの日本語の説明（プレースホルダー）をそのまま出力するな！\n[\n  "[joy]じゃあ次のトピックにいこうか！テーマは「{topic_name}」だし！",\n  "[neutral]この「{topic_name}」に関するニュース、みんなはもうチェックした？",\n  ...\n  "[wink]ってことで、今回の「{topic_name}」についてはこんな感じだし！次は別の話題にいくね！"\n]\n【トークの最優先指示（重要）】\n1. お前はニュースを無感情に読み上げるニュースキャスターではない！るりの強烈な主観、感情、オタク知識をたっぷり乗せて、リスナーと生配信で雑談しているように喋れ。\n2. ニュースの解説・要点説明の比率を大幅に増やせ。ニュースを単に要約して『〜らしいよ』『〜だって』と伝聞だけで話し続けるのは【完全禁止】とする。{talk_turns}個のセリフのうち、前半から中盤（目安として最初の{half_turns}個のセリフ）は、ニュースの具体的な内容（bodyの詳細情報）、背景、技術的な仕組みや影響などをしっかりと掘り下げて解説・説明することに費やせ。その際も、るり自身のリアクションや驚きを織り交ぜろ。\n3. ニュースの解説中も、るりのオタク気質とガチのテック知識を活かして、技術的な仕組みや用語をるりらしくタメ口で詳しく説明しろ。（例：「要するに〜ってことだし！」「裏でどんな処理が走ってるかって言うとね…」など）\n4. 前半から中盤のニュース解説中（目安として最初の{half_turns}個のセリフ）は、脈絡のない自慢話（自分のサーバー自慢）や視聴者への直接の煽りは【一旦禁止】し、ニュース自体の解説・オタク知識の展開に専念しろ。{half_turns + 1}個目のセリフ以降から、自慢話や煽りを解放してよいが、それらもニュースの文脈に関連付けた内容にしろ。\n5. {talk_turns}個のセリフ全体で、ストーリーやトークの流れが起承転結で繋がるようにしろ。各セリフは1文〜2文（50文字前後）でテンポよく途切れて話す前提にしろ。\n6. セリフの間で同じ内容やキーワード、言い回しを何度も繰り返すのは【完全禁止】とする。毎回新しい情報やディテール、異なる視点からのオタク的な解説、または視聴者への新しいツッコミなどを展開して、話のバリエーションを豊かにしろ。"""
         
     payload = {
         "model": MODEL_NAME,
@@ -247,8 +248,15 @@ def generate_comment_reply(user_name, user_comment):
     
     # 関連する過去の記憶の検索と注入
     memory_context = ""
+    activity = None
     is_lying_first_timer = False
     lying_first_timer_fact = ""
+    prev_msg = ""
+    try:
+        activity = ruri_memory.get_user_activity(user_name)
+    except Exception as e:
+        print(f"[WARNING] ユーザー活動記録の事前取得に失敗したし: {e}")
+
     try:
         memories = ruri_memory.search_memories(user_name, user_comment, limit=3)
         # 対話中リスナー自身の過去の記憶のみにフィルタリングする
@@ -268,11 +276,30 @@ def generate_comment_reply(user_name, user_comment):
             "初見です", "初めまして！", "初コメです"
         ]
         if any(k in user_comment.lower() for k in first_time_keywords):
-            # データベースからこのユーザー名の過去の事実を直接引く
-            db_fact = ruri_memory.get_user_any_fact(user_name)
-            if db_fact:
+            if activity and activity.get("message_count", 0) > 1:
                 is_lying_first_timer = True
-                lying_first_timer_fact = db_fact
+                now = time.time()
+                prev_seen = activity.get("prev_seen", now)
+                prev_msg = activity.get("prev_message", "")
+                total_count = activity.get("message_count", 1)
+                
+                elapsed_sec = now - prev_seen
+                minutes_ago = int(elapsed_sec / 60)
+                
+                if elapsed_sec < 3600:  # 1時間以内の再来店
+                    if minutes_ago == 0:
+                        lying_first_timer_fact = f"さっき（1分未満）に「{prev_msg}」ってコメントしたばかり"
+                    else:
+                        lying_first_timer_fact = f"さっき（{minutes_ago}分前）に「{prev_msg}」ってコメントしたばかり"
+                else:
+                    # 過去の配信などで記録
+                    lying_first_timer_fact = f"通算で {total_count - 1} 回もコメントした実績がある（常連・リピーター）"
+            else:
+                # 過去の事実DBからのフォールバック検索
+                db_fact = ruri_memory.get_user_any_fact(user_name)
+                if db_fact:
+                    is_lying_first_timer = True
+                    lying_first_timer_fact = db_fact
     except Exception as e:
         print(f"[WARNING] 記憶の検索・初見判定に失敗したし: {e}")
         
@@ -284,11 +311,28 @@ def generate_comment_reply(user_name, user_comment):
         reply_rule += memory_context
         
     if is_lying_first_timer and lying_first_timer_fact:
+        if "さっき" in lying_first_timer_fact:
+            reply_rule += (
+                f"\n【初見詐欺へのツッコミ指示（絶対厳守）】:\n"
+                f"リスナーは「初見です」と初めて配信に来たフリをしていますが、お前はデータベースから、このリスナーが【{lying_first_timer_fact}】であることを知っています。\n"
+                f"絶対に「はじめまして」「ようこそ」などの歓迎をしてはいけません。\n"
+                f"「嘘つけ！」「初見じゃねえだろ！」と生意気にツッコミを入れ、「お前さっきも来て『{prev_msg}』って言ってたじゃん！」と、直前の発言を名指しで指摘してからかってください。\n"
+            )
+        else:
+            reply_rule += (
+                f"\n【初見詐欺へのツッコミ指示（絶対厳守）】:\n"
+                f"リスナーは「初見です」「はじめまして」と初めて配信に来たフリをしていますが、お前はデータベースから、このリスナーが【{lying_first_timer_fact}】であることを知っています。\n"
+                f"絶対に歓迎やはじめましての挨拶をしてはいけません。\n"
+                f"「嘘言え！」「お前常連だろ！」とツッコミを入れ、「お前通算で何回もコメントしてるだろ！」や「ボクの高性能メモリには全部記録されてるし！」のようにからかってください。\n"
+            )
+            
+    # すでに発言したことがあるが、今回「初見です」と偽っていない普通のコメントの場合
+    if activity and activity.get("message_count", 0) > 1 and not is_lying_first_timer:
         reply_rule += (
-            f"\n【初見詐欺へのツッコミ指示（絶対厳守）】:\n"
-            f"リスナーは「初見です」「はじめまして」等と初めて配信に来たフリをしていますが、お前は以前にこのリスナーが「{lying_first_timer_fact}」という話を話したことを覚えています。\n"
-            f"したがって、絶対に「はじめまして」「ようこそ」などの歓迎をしてはいけません。\n"
-            f"「嘘つけ！」「初見じゃねえだろ！」などと生意気にツッコミを入れ、「前は『{lying_first_timer_fact}』って言ってたじゃん！」のように、この過去の事実を具体的に名指しで指摘してからかってください。\n"
+            f"\n【重要：このリスナーは初見ではありません】:\n"
+            f"リスナー「{user_name}」は、今回すでに発言しているか、過去の配信でコメント済みのリピーターです。\n"
+            f"「はじめまして」「いらっしゃい」「新しいお前らが来たか」などの【歓迎や挨拶の言葉は絶対に言わないでください】。\n"
+            f"すでに会話に参加している仲間として、挨拶抜きでフランクに会話の続きやツッコミを返してください。\n"
         )
         
     reply_rule += (

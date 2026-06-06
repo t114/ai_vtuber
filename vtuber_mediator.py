@@ -9,6 +9,7 @@ import os
 
 # データベース初期化用
 import ruri_memory
+import chat_poster
 
 # カスタム分割モジュール
 from mediator_config import config
@@ -23,6 +24,7 @@ from text_utils import check_for_question, extract_emotion, get_bridge_phrase
 chat_obj = None  # メインスレッドで作成するpytchatオブジェクト
 next_news_item = None  # 次に喋る予定のニュース (Webからリスナーが送ってきたもの)
 force_break_loop = False  # 現在のニュース雑談を中断するフラグ
+chat_connection_time = None  # YouTubeチャットの接続成功時刻
 
 # 模擬対話モード用の時間管理
 last_mock_time = time.time()
@@ -30,7 +32,7 @@ next_mock_delay = random.randint(45, 70)
 
 def check_and_fetch_comments():
     """メインスレッドで安全にチャットを監視（または模擬コメントを生成）"""
-    global chat_obj, last_mock_time, next_mock_delay
+    global chat_obj, last_mock_time, next_mock_delay, chat_connection_time
     
     # デバッグ（模擬）モードの場合
     if chat_obj == "mock":
@@ -62,11 +64,29 @@ def check_and_fetch_comments():
             pass
             
         if chat_obj.is_alive():
-            for c in chat_obj.get().sync_items():
-                author = c.author.name
-                msg = c.message
-                print(f"[💬 YouTubeコメント] {author}: {msg}")
-                comment_queue.put((author, msg))
+            # sync_items() は内部でタイムスタンプ同期のスリープが入るため、
+            # メインスレッドが何十秒もフリーズする原因になる。
+            # そのため、get().items で直接ノンブロッキングにチャット一覧を取得する。
+            data = chat_obj.get()
+            if data and data.items:
+                for c in data.items:
+                    author = c.author.name
+                    msg = c.message
+                    msg_time = c.timestamp / 1000.0
+                    
+                    # 接続時刻より古いチャット（過去ログ）は無視する
+                    if chat_connection_time and msg_time < chat_connection_time:
+                        continue
+                        
+                    # 自分が投稿したニュース紹介メッセージ（URL入り）は無視する（無限ループ/自己誤認防止）
+                    if "のニュースについて話してるし！この記事読んでみて？ URL:" in msg:
+                        continue
+                        
+                    # ユーザーの活動を記録（初見詐欺防止・活動カウンター用）
+                    ruri_memory.record_user_activity(author, msg)
+                    
+                    print(f"[💬 YouTubeコメント] {author}: {msg}")
+                    comment_queue.put((author, msg))
     except KeyboardInterrupt:
         print("\n\n[INFO] ラジオ配信を終了するよ！お疲れ様ー！")
         try:
@@ -134,6 +154,7 @@ if __name__ == "__main__":
     try:
         video_input = input("\nYouTubeライブ配信IDまたは配信URLを入力してください。\nEnterを押すと、模擬コメントがときどき割り込むテストデバッグモードになります: ").strip()
         
+        video_id = None
         if video_input:
             match = re.search(r"(?:v=|\/)([a-zA-Z0-9_-]{11})", video_input)
             if match:
@@ -144,6 +165,7 @@ if __name__ == "__main__":
             print(f"[📡 YouTubeチャット接続中...] 配信ID: {video_id} にメインスレッドから接続するし！")
             try:
                 chat_obj = pytchat.create(video_id=video_id)
+                chat_connection_time = time.time()
                 print("[✨] YouTubeチャットの接続に成功したし！")
             except Exception as conn_err:
                 print(f"[ERROR] 接続に失敗したし。デバッグモードに切り替えるね: {conn_err}")
@@ -151,6 +173,9 @@ if __name__ == "__main__":
         else:
             print("[🤖 デバッグモード] YouTube接続IDが空のため、模擬コメント割り込みを有効化するし！")
             chat_obj = "mock"
+            
+        # YouTubeチャット投稿の初期化
+        chat_poster.init_youtube_client(video_id)
         
         print("\n[INFO] 10秒に1回、ネットの最新ニュースについて勝手に喋り倒すよ！")
         print("[INFO] リスナーのチャットコメントが届いた場合は、リアルタイムで割り込んで応答します！")
@@ -185,6 +210,10 @@ if __name__ == "__main__":
                 talk_list = generate_soliloquy_talk(news)
                 
                 print(f"\n【🎙️ 時事ネタ雑談開始】ニュース: {news['title']} (全 {len(talk_list)} トーク)")
+                
+                # 現在喋っている記事のURLを配信のチャット欄に投稿
+                if "url" in news and news["url"]:
+                    chat_poster.post_article_url_to_chat(news["title"], news["url"])
                 
                 # 割り込みが「発生したかどうか」をフラグで管理する
                 interrupted = False
@@ -320,6 +349,7 @@ if __name__ == "__main__":
                                     emotion="neutral"
                                 )
                                     
+                                article["url"] = url
                                 next_news_item = article
                                 topic_switched = True
                                 break

@@ -55,6 +55,19 @@ def init_db():
         )
         """)
         
+        # user_activities テーブルの作成（初見判定用）
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_activities (
+            user_name TEXT PRIMARY KEY,
+            first_seen REAL,
+            last_seen REAL,
+            prev_seen REAL,
+            message_count INTEGER DEFAULT 1,
+            last_message TEXT,
+            prev_message TEXT
+        )
+        """)
+        
         conn.commit()
         conn.close()
         print("[💾 データベース] ruri_memory.db の初期化に成功したし！")
@@ -260,4 +273,52 @@ def get_user_any_fact(user_name):
             return row[0]
     except Exception as e:
         print(f"[WARNING] ユーザーの過去記憶の直接取得に失敗したし: {e}")
+    return None
+
+def record_user_activity(user_name, message):
+    """ユーザーの発言を記録し、発言回数や最終発言日時を更新する"""
+    try:
+        now = time.time()
+        conn = sqlite3.connect("ruri_memory.db")
+        cursor = conn.cursor()
+        
+        # 既存レコードがあるか確認
+        cursor.execute("SELECT message_count, last_seen, last_message FROM user_activities WHERE user_name = ?", (user_name,))
+        row = cursor.fetchone()
+        
+        if row:
+            # 更新
+            count = row[0] + 1
+            prev_seen = row[1]
+            prev_message = row[2]
+            cursor.execute("""
+                UPDATE user_activities 
+                SET last_seen = ?, prev_seen = ?, message_count = ?, last_message = ?, prev_message = ? 
+                WHERE user_name = ?
+            """, (now, prev_seen, count, message, prev_message, user_name))
+        else:
+            # 新規追加（初めての発言）
+            cursor.execute("""
+                INSERT INTO user_activities (user_name, first_seen, last_seen, prev_seen, message_count, last_message, prev_message)
+                VALUES (?, ?, ?, ?, 1, ?, ?)
+            """, (user_name, now, now, now, message, ""))
+            
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"[WARNING] ユーザー活動の記録に失敗したし: {e}")
+
+def get_user_activity(user_name):
+    """ユーザーの活動情報を取得する。存在しない場合は None を返す。"""
+    try:
+        conn = sqlite3.connect("ruri_memory.db")
+        conn.row_factory = sqlite3.Row
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM user_activities WHERE user_name = ?", (user_name,))
+        row = cursor.fetchone()
+        conn.close()
+        if row:
+            return dict(row)
+    except Exception as e:
+        print(f"[WARNING] ユーザー活動情報の取得に失敗したし: {e}")
     return None

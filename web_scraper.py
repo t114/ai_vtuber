@@ -157,10 +157,12 @@ def get_trending_news():
             for item in root.findall(".//item"):
                 title_node = item.find("title")
                 desc_node = item.find("description")
+                link_node = item.find("link")
                 if title_node is not None and title_node.text:
                     body = desc_node.text if desc_node is not None and desc_node.text else title_node.text
                     body = re.sub(r'<[^>]*>', '', body).strip()
-                    items.append({"title": title_node.text.strip(), "body": body})
+                    link_url = link_node.text.strip() if link_node is not None and link_node.text else None
+                    items.append({"title": title_node.text.strip(), "body": body, "url": link_url})
                     
             # Atom のパース (<entry>)
             if not items:
@@ -173,7 +175,18 @@ def get_trending_news():
                         desc_node = summary_node if summary_node is not None else content_node
                         body = desc_node.text if desc_node is not None and desc_node.text else title_node.text
                         body = re.sub(r'<[^>]*>', '', body).strip()
-                        items.append({"title": title_node.text.strip(), "body": body})
+                        
+                        # Find link url
+                        link_nodes = entry.findall("atom:link", ns)
+                        link_url = None
+                        for l in link_nodes:
+                            if l.attrib.get('rel') == 'alternate' or not l.attrib.get('rel'):
+                                link_url = l.attrib.get('href')
+                                break
+                        if not link_url and len(link_nodes) > 0:
+                            link_url = link_nodes[0].attrib.get('href')
+                            
+                        items.append({"title": title_node.text.strip(), "body": body, "url": link_url})
                         
             if items:
                 # 広告やPR用の記事を除外
