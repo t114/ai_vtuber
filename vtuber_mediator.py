@@ -327,10 +327,20 @@ def start_http_server():
             # ターミナルがポーリングログで埋まるのを防ぐためログ出力を抑制
             pass
             
+    class SilentTCPServer(socketserver.TCPServer):
+        allow_reuse_address = True
+        def handle_error(self, request, client_address):
+            import sys
+            exc_type, exc_value, _ = sys.exc_info()
+            if exc_type is not None and issubclass(exc_type, ConnectionError):
+                # クライアントの切断（ブラウザ更新やOBS停止等）による例外はログ出力を抑制する
+                pass
+            else:
+                super().handle_error(request, client_address)
+            
     def run_server():
-        socketserver.TCPServer.allow_reuse_address = True
         try:
-            with socketserver.TCPServer(("", PORT), Handler) as httpd:
+            with SilentTCPServer(("", PORT), Handler) as httpd:
                 print(f"\n[🌐 Web Server] ローカルオーバーレイを配信中: http://localhost:{PORT}/comment.html")
                 httpd.serve_forever()
         except Exception as e:

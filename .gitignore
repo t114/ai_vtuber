@@ -3,3 +3,5 @@ __pycache__/
 *.db
 *.wav
 pycdc_temp/
+ruri_status.json
+
