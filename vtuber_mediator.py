@@ -305,6 +305,20 @@ def check_for_question(comment):
                 
     return None, None
 
+def search_duckduckgo(query):
+    print(f"[🔍 ネット検索実行中...] クエリ: {query}")
+    try:
+        with DDGS() as ddgs:
+            results = [r for r in ddgs.text(query, max_results=3)]
+            if results:
+                summary_items = []
+                for r in results:
+                    summary_items.append(f"タイトル: {r['title']}\n概要: {r['body']}")
+                return "\n\n".join(summary_items)
+    except Exception as e:
+        print(f"[ERROR] ネット検索に失敗したし: {e}")
+    return "検索結果なし"
+
 def start_http_server():
     """バックグラウンドで簡易Webサーバーを起動する"""
     PORT = 8000
