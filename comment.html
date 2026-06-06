@@ -450,7 +450,7 @@
                     let msgChanged = data.ruri_msg !== currentRuriMsg;
                     let voiceChanged = data.voice_data && data.voice_id && (data.voice_id !== currentVoiceId);
                     let emotionChanged = (data.emotion !== undefined) && (data.emotion !== currentEmotion);
-
+ 
                     if (emotionChanged) {
                         currentEmotion = data.emotion;
                         setVTSExpression(currentEmotion);
