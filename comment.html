@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=device-width">
+    <title>るりちゃん overlay</title>
+    <!-- Google Fontsの読み込み -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --neon-pink: #ff007f;
+            --neon-blue: #00f0ff;
+            --cyber-yellow: #ffcc00;
+            --bg-dark: rgba(10, 10, 15, 0.82);
+            --border-glow: rgba(255, 0, 127, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: rgba(0, 0, 0, 0) !important;
+            margin: 0;
+            padding: 20px;
+            font-family: 'Outfit', 'Noto Sans JP', sans-serif;
+            overflow: hidden;
+            display: flex;
+            align-items: flex-start;
+            justify-content: flex-start;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* 共通の吹き出しカードスタイル */
+        .balloon-card {
+            background: linear-gradient(135deg, var(--bg-dark), rgba(15, 10, 25, 0.9));
+            border-radius: 12px;
+            padding: 16px 22px;
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            position: relative;
+            width: 100%;
+            max-width: 680px;
+            animation: appear 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+            z-index: 1;
+        }
+
+        @keyframes appear {
+            0% {
+                opacity: 0;
+                transform: translateY(12px) scale(0.97);
+            }
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+        }
+
+        /* 装飾的なサーバーグリッドライン（AIの居住地感） */
+        .balloon-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 20px 20px;
+            border-radius: 12px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .inner-wrapper {
+            position: relative;
+            z-index: 2;
+        }
+
+        /* リスナーの吹き出し（ネオンブルー） */
+        .user-balloon {
+            border-left: 6px solid var(--neon-blue);
+            box-shadow: 
+                0 4px 20px rgba(0, 0, 0, 0.4),
+                0 0 10px rgba(0, 240, 255, 0.2);
+            margin-bottom: 12px;
+            animation: user-appear 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        @keyframes user-appear {
+            0% {
+                opacity: 0;
+                transform: translateX(-15px) scale(0.98);
+            }
+            100% {
+                opacity: 1;
+                transform: translateX(0) scale(1);
+            }
+        }
+
+        .user-label {
+            color: var(--neon-blue);
+            font-size: 13px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            margin-bottom: 4px;
+            text-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .user-msg {
+            color: #ffffff;
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 1.4;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        /* るりちゃんの吹き出し（ネオンピンク） */
+        .ruri-balloon {
+            border-left: 6px solid var(--neon-pink);
+            box-shadow: 
+                0 8px 32px rgba(0, 0, 0, 0.5),
+                0 0 15px var(--border-glow);
+        }
+
+        .ruri-label {
+            color: var(--neon-pink);
+            font-size: 14px;
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            margin-bottom: 6px;
+            text-shadow: 0 0 8px rgba(255, 0, 127, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .ruri-label::after {
+            content: "";
+            height: 1px;
+            flex-grow: 1;
+            background: linear-gradient(90deg, rgba(255, 0, 127, 0.3), transparent);
+            margin-left: 10px;
+        }
+
+        .ruri-msg {
+            color: #ffffff;
+            font-size: 24px;
+            font-weight: 700;
+            line-height: 1.5;
+            text-shadow: 
+                0 2px 4px rgba(0, 0, 0, 0.8),
+                0 0 1px rgba(255, 255, 255, 0.5);
+            transition: opacity 0.25s ease, transform 0.25s ease;
+        }
+
+        /* ラジオモード用 トークテーマ表示 */
+        .topic-badge {
+            background: rgba(255, 204, 0, 0.15);
+            color: var(--cyber-yellow);
+            border: 1px solid rgba(255, 204, 0, 0.3);
+            padding: 3px 9px;
+            border-radius: 20px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 900;
+            display: inline-block;
+            margin-bottom: 8px;
+        }
+
+        .topic-title {
+            color: #ffffff;
+            font-size: 16px;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 6px;
+        }
+
+        /* アニメーション制御 */
+        .fade-out {
+            opacity: 0;
+            transform: translateY(-8px);
+        }
+
+        .fade-in {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* 全体コンテナ */
+        #container {
+            width: 100%;
+            max-width: 680px;
+        }
+
+        /* 音声再生ロック解除ボタン */
+        #audio-unlock-btn {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: linear-gradient(135deg, var(--neon-pink), #9000ff);
+            color: #ffffff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 30px;
+            font-family: 'Outfit', 'Noto Sans JP', sans-serif;
+            font-weight: 900;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.6);
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        #audio-unlock-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(255, 0, 127, 0.9);
+        }
+        #audio-unlock-btn.unlocked {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-20px);
+        }
+    </style>
+</head>
+<body>
+    <button id="audio-unlock-btn" onclick="unlockAudio()">
+        🔊 音声の再生を開始 (音声読込)
+    </button>
+
+    <div id="container">
+        <!-- JavaScriptで動的生成されるエリア -->
+    </div>
+
+    <script>
+        // VTube Studio 連携設定
+        const vtsEnabled = true;
+        const vtsPort = 8001;
+        const vtsEmotionsMap = {"joy": "smile.exp3.json", "happy": "XD.exp3.json", "angry": "angry.exp3.json", "angry2": "angry2.exp3.json", "sad": "cry.exp3.json", "surprised": "surprised.exp3.json", "blush": "blush.exp3.json", "jitome": "jitome.exp3.json", "wink": "wink_L.exp3.json", "sleep": "sleep.exp3.json", "kukkoro": "kukkoro.exp3.json", "gonyogonyo": "gonyogonyo.exp3.json", "cat_mouth": "cat_mouth.exp3.json", "perori": "perori.exp3.json", "heart": "fx_1_heart.exp3.json", "star": "fx_11_star.exp3.json", "note": "fx_3_note.exp3.json", "sweat": "fx_4_sweat.exp3.json", "pale": "pale.exp3.json", "question": "fx_7_question.exp3.json", "exclamation": "fx_8_exclamation.exp3.json", "zzz": "fx_12_zzz.exp3.json", "neutral": ""};
+
+        let vtsWs = null;
+        let vtsToken = localStorage.getItem('ruri_vts_token') || "";
+        let vtsAuthenticated = false;
+        let currentActiveExpression = "";
+        let currentEmotion = "neutral";
+
+        if (vtsEnabled) {
+            connectVTS();
+        }
+
+        function connectVTS() {
+            try {
+                vtsWs = new WebSocket(`ws://localhost:${vtsPort}`);
+                
+                vtsWs.onopen = () => {
+                    console.log("[VTS] WebSocket Connected");
+                    if (vtsToken) {
+                        authenticateVTS(vtsToken);
+                    } else {
+                        requestVTSToken();
+                    }
+                };
+                
+                vtsWs.onmessage = (event) => {
+                    const msg = JSON.parse(event.data);
+                    if (msg.messageType === "AuthenticationTokenResponse") {
+                        vtsToken = msg.data.authenticationToken;
+                        localStorage.setItem('ruri_vts_token', vtsToken);
+                        console.log("[VTS] Token received and saved.");
+                        authenticateVTS(vtsToken);
+                    } else if (msg.messageType === "AuthenticationResponse") {
+                        if (msg.data.authenticated) {
+                            console.log("[VTS] Authenticated successfully!");
+                            vtsAuthenticated = true;
+                            if (currentEmotion !== "neutral") {
+                                setVTSExpression(currentEmotion);
+                            }
+                        } else {
+                            console.error("[VTS] Authentication failed:", msg.data.reason);
+                            localStorage.removeItem('ruri_vts_token');
+                            vtsToken = "";
+                            vtsWs.close();
+                        }
+                    }
+                };
+                
+                vtsWs.onclose = () => {
+                    console.log("[VTS] WebSocket Closed. Reconnecting in 5 seconds...");
+                    vtsAuthenticated = false;
+                    setTimeout(connectVTS, 5000);
+                };
+
+                vtsWs.onerror = (err) => {
+                    console.error("[VTS] WebSocket Error:", err);
+                };
+            } catch (e) {
+                console.error("[VTS] Connection setup failed:", e);
+            }
+        }
+
+        function requestVTSToken() {
+            const req = {
+                "apiName": "VTubeStudioPublicAPI",
+                "apiVersion": "1.0",
+                "requestID": "TokenReq",
+                "messageType": "AuthenticationTokenRequest",
+                "data": {
+                    "pluginName": "Ruri AI VTuber",
+                    "pluginDeveloper": "Reppu"
+                }
+            };
+            vtsWs.send(JSON.stringify(req));
+        }
+
+        function authenticateVTS(token) {
+            const req = {
+                "apiName": "VTubeStudioPublicAPI",
+                "apiVersion": "1.0",
+                "requestID": "AuthReq",
+                "messageType": "AuthenticationRequest",
+                "data": {
+                    "pluginName": "Ruri AI VTuber",
+                    "pluginDeveloper": "Reppu",
+                    "authenticationToken": token
+                }
+            };
+            vtsWs.send(JSON.stringify(req));
+        }
+
+        function setVTSExpression(emotionOrFile) {
+            if (!vtsEnabled || !vtsAuthenticated || !vtsWs || vtsWs.readyState !== WebSocket.OPEN) return;
+            
+            // 旧互換として感情論理名からマップを引く。なければ直接ファイル名として扱う
+            const targetExpression = vtsEmotionsMap[emotionOrFile] || emotionOrFile || "";
+            
+            // 以前アクティブだった表情があれば、まずそれを確実に即時OFFにする
+            if (currentActiveExpression && currentActiveExpression !== targetExpression) {
+                sendExpressionActivation(currentActiveExpression, false);
+                console.log(`[VTS] Deactivated previous expression immediately: ${currentActiveExpression}`);
+            }
+            
+            // 安全策として、登録されている他の表情ファイルも、VTS APIのバッファ溢れ（一斉送信ドロップ）を防ぐためにディレイを設けて順次OFFにする
+            const uniqueExpressions = new Set(Object.values(vtsEmotionsMap));
+            let delay = 0;
+            for (const expr of uniqueExpressions) {
+                if (expr && expr !== targetExpression && expr !== currentActiveExpression) {
+                    setTimeout(() => {
+                        if (vtsWs && vtsWs.readyState === WebSocket.OPEN) {
+                            sendExpressionActivation(expr, false);
+                        }
+                    }, delay);
+                    delay += 25; // 25ms間隔で送信
+                }
+            }
+            
+            if (targetExpression) {
+                sendExpressionActivation(targetExpression, true);
+                currentActiveExpression = targetExpression;
+                console.log(`[VTS] Activated expression: ${targetExpression}`);
+            } else {
+                currentActiveExpression = "";
+                console.log(`[VTS] Cleared all expressions. Back to neutral.`);
+            }
+        }
+
+        function sendExpressionActivation(expressionFile, active) {
+            const req = {
+                "apiName": "VTubeStudioPublicAPI",
+                "apiVersion": "1.0",
+                "requestID": "ExprActReq",
+                "messageType": "ExpressionActivationRequest",
+                "data": {
+                    "expressionFile": expressionFile,
+                    "active": active
+                }
+            };
+            vtsWs.send(JSON.stringify(req));
+        }
+
+        let currentMode = "";
+        let currentTopic = "";
+        let currentUserComment = "";
+        let currentRuriMsg = "";
+        let currentVoiceId = "";
+        let voiceUnlocked = false;
+        let currentAudio = null;
+
+        const container = document.getElementById('container');
+
+        function unlockAudio() {
+            voiceUnlocked = true;
+            try {
+                const dummyCtx = new (window.AudioContext || window.webkitAudioContext)();
+                dummyCtx.resume();
+            } catch (e) {}
+            
+            const btn = document.getElementById('audio-unlock-btn');
+            btn.classList.add('unlocked');
+            setTimeout(() => btn.remove(), 400);
+            console.log("Audio playback unlocked!");
+        }
+
+        function playVoice(base64Data) {
+            if (!voiceUnlocked) {
+                console.log("Audio not unlocked. Click the unlock button.");
+                return;
+            }
+            try {
+                if (currentAudio) {
+                    currentAudio.pause();
+                    currentAudio.src = "";
+                }
+                currentAudio = new Audio(base64Data);
+                currentAudio.play().catch(err => console.log("Playback blocked:", err));
+            } catch (e) {
+                console.error("Audio play failed:", e);
+            }
+        }
+
+        function updateContent() {
+            fetch('ruri_status.json', { cache: 'no-store' })
+                .then(response => {
+                    if (!response.ok) throw new Error('status read error');
+                    return response.json();
+                })
+                .then(data => {
+                    let modeChanged = data.mode !== currentMode;
+                    let topicChanged = data.topic !== currentTopic;
+                    let commentChanged = data.user_comment !== currentUserComment;
+                    let msgChanged = data.ruri_msg !== currentRuriMsg;
+                    let voiceChanged = data.voice_data && data.voice_id && (data.voice_id !== currentVoiceId);
+                    let emotionChanged = (data.emotion !== undefined) && (data.emotion !== currentEmotion);
+
+                    if (emotionChanged) {
+                        currentEmotion = data.emotion;
+                        setVTSExpression(currentEmotion);
+                    }
+
+                    // モードの切り替え、または全体更新が必要な場合
+                    if (modeChanged || (data.mode === 'radio' && topicChanged) || (data.mode === 'chat' && commentChanged)) {
+                        currentMode = data.mode;
+                        currentTopic = data.topic;
+                        currentUserComment = data.user_comment;
+                        currentRuriMsg = data.ruri_msg;
+
+                        renderLayout(data);
+                        if (voiceChanged) {
+                            currentVoiceId = data.voice_id;
+                            playVoice(data.voice_data);
+                        }
+                    } else if (msgChanged) {
+                        currentRuriMsg = data.ruri_msg;
+                        const msgEl = document.getElementById('ruri-text-el');
+                        if (msgEl) {
+                            msgEl.classList.add('fade-out');
+                            setTimeout(() => {
+                                msgEl.textContent = currentRuriMsg;
+                                msgEl.classList.remove('fade-out');
+                                msgEl.classList.add('fade-in');
+                                if (voiceChanged) {
+                                    currentVoiceId = data.voice_id;
+                                    playVoice(data.voice_data);
+                                }
+                            }, 200);
+                        }
+                    } else if (voiceChanged) {
+                        currentVoiceId = data.voice_id;
+                        playVoice(data.voice_data);
+                    }
+                })
+                .catch(err => console.log('Error polling status:', err));
+        }
+
+        function renderLayout(data) {
+            container.innerHTML = "";
+
+            if (data.mode === "chat") {
+                container.innerHTML = `
+                    <div class="balloon-card user-balloon">
+                        <div class="inner-wrapper">
+                            <div class="user-label">💬 ${data.user_name} のチャット</div>
+                            <div class="user-msg">${data.user_comment}</div>
+                        </div>
+                    </div>
+                    <div class="balloon-card ruri-balloon">
+                        <div class="inner-wrapper">
+                            <div class="ruri-label">💖 ruri.sys [MAX_MEM]</div>
+                            <div class="ruri-msg" id="ruri-text-el">${data.ruri_msg}</div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="balloon-card ruri-balloon">
+                        <div class="inner-wrapper">
+                            <div class="topic-badge">Live Topic</div>
+                            <div class="topic-title">📻 ${data.topic}</div>
+                            <div class="ruri-label">💖 ruri.sys [MAX_MEM]</div>
+                            <div class="ruri-msg" id="ruri-text-el">${data.ruri_msg}</div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        setInterval(updateContent, 1000);
+        updateContent();
+    </script>
+</body>
+</html>
