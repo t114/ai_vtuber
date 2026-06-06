@@ -8,7 +8,24 @@ from mediator_config import config, MODEL_NAME, OLLAMA_API_URL
 from shared_state import chat_history
 from overlay import signal_handler, update_obs_overlay
 
+def unify_first_person_pronoun(text):
+    """テキスト中の一人称（僕、ぼく、私、わたし、あたし）を安全に「ボク」に統一する"""
+    if not text:
+        return text
+    
+    # 前後の境界パターン（行頭、行末、句読点、括弧、スペース等）
+    pattern_prev = r"(?:^|[「」『』【】（）\[\]\s、。！？!?，．,._])"
+    pattern_next = r"(?:[はのがもとにへでをだも]|$|[、。！？!?「」『』【】（）\[\]\s，．,._])"
+    
+    pronouns = ["僕", "ぼく", "私", "わたし", "あたし"]
+    for p in pronouns:
+        regex = re.compile(rf"({pattern_prev})({p})({pattern_next})")
+        text = regex.sub(r"\1ボク\3", text)
+        
+    return text
+
 def parse_json_array(raw_content):
+
     """LLMの出力から堅牢にJSON配列 [...] を抽出してパースする"""
     raw_content = raw_content.strip()
     
@@ -85,6 +102,8 @@ def generate_soliloquy_talk(news_item):
     print(f"[🧠 トークセリフを生成中...] テーマ: {news_item['title']} (分量: {body_len}文字 -> ターン数: {talk_turns})")
     
     system_prompt = config.get("system_prompt", "")
+    # 一人称の統一を徹底
+    system_prompt += "\n\n【一人称に関する最優先絶対厳守ルール】\n一人称は必ずカタカナの「ボク」のみを使用し、「僕」「ぼく」「私」「わたし」「あたし」「自分」は【完全禁止】とする。文章中のいかなる場所でも、自分のことを指す言葉は必ず「ボク」と表記しろ。"
     # 一人語り用に出力文字数制限の記述を調整（全体で短くカットされるのを防ぎ、配列の要素毎にのみ文字数制限をかける）
     system_prompt = system_prompt.replace(
         "1回の発言は、音声合成(TTS)の遅延を防ぐため、必ず【50文字〜80文字以内】の簡潔な1〜2文で切り上げてください。長文は厳禁です。",
@@ -186,7 +205,7 @@ def generate_soliloquy_talk(news_item):
         
         talk_list = parse_json_array(raw_content)
         if talk_list:
-            return talk_list
+            return [unify_first_person_pronoun(t) for t in talk_list]
         print(f"[WARNING] JSONパース失敗。RAWレスポンス:\n{raw_content}")
         raise ValueError("生成された内容をJSON配列としてパースできませんでした。")
         
@@ -222,6 +241,8 @@ def generate_comment_reply(user_name, user_comment):
     print(f"\n[🧠 コメント返答を生成中...] {user_name}: {user_comment}")
     
     system_prompt = config.get("system_prompt", "")
+    # 一人称の統一を徹底
+    system_prompt += "\n\n【一人称に関する最優先絶対厳守ルール】\n一人称は必ずカタカナの「ボク」のみを使用し、「僕」「ぼく」「私」「わたし」「あたし」「自分」は【完全禁止】とする。文章中のいかなる場所でも、自分のことを指す言葉は必ず「ボク」と表記しろ。"
     few_shots = config.get("few_shots", "")
     
     # 関連する過去の記憶の検索と注入
@@ -302,7 +323,7 @@ def generate_comment_reply(user_name, user_comment):
         
         if reply.startswith('"') and reply.endswith('"'):
             reply = reply[1:-1].strip()
-        return reply
+        return unify_first_person_pronoun(reply)
     except KeyboardInterrupt:
         print("\n\n[INFO] ラジオ配信を終了するよ！お疲れ様ー！")
         try:
@@ -319,6 +340,8 @@ def generate_comment_reply_with_search(user_name, user_comment, keyword, search_
     print(f"\n[🧠 質問返答を生成中...] {user_name} の質問: {keyword}")
     
     system_prompt = config.get("system_prompt", "")
+    # 一人称の統一を徹底
+    system_prompt += "\n\n【一人称に関する最優先絶対厳守ルール】\n一人称は必ずカタカナの「ボク」のみを使用し、「僕」「ぼく」「私」「わたし」「あたし」「自分」は【完全禁止】とする。文章中のいかなる場所でも、自分のことを指す言葉は必ず「ボク」と表記しろ。"
     few_shots = config.get("few_shots", "")
     
     reply_rule = f"""\n\n【対話＆質問回答時の最優先指示】\nリスナーの「{user_name}」から「{keyword}」について質問された。以下の【ネット検索結果】を参考にして、お前らしくタメ口で教えてやれ。\n【ネット検索結果】:\n{search_results}\n\n【重要】お前はテック系VTuberなので、もし技術用語やIT/PC関連の話題なら、知識自慢を交えながら詳しく説明してドヤ顔しろ。普通の話題なら友達のようにフランクに答えろ。\n【重要】毎回同じ『大容量メモリ』や『バグらない』という単語をロボットのように繰り返すのは禁止する。\n【重要】発言の【絶対先頭】に、その時の感情を示す感情タグを必ず1つだけ `[感情キー]` の形式で付与しろ。\n余計な前置きや説明は一切省き、感情タグから始まる会話の返答（タメ口で80文字〜120文字程度、最大3文以内）だけを出力しろ。"""
@@ -349,7 +372,7 @@ def generate_comment_reply_with_search(user_name, user_comment, keyword, search_
         
         if reply.startswith('"') and reply.endswith('"'):
             reply = reply[1:-1].strip()
-        return reply
+        return unify_first_person_pronoun(reply)
     except KeyboardInterrupt:
         print("\n\n[INFO] ラジオ配信を終了するよ！お疲れ様ー！")
         try:
