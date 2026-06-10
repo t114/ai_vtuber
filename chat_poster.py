@@ -33,7 +33,7 @@ def init_youtube_client(video_id=None):
     
     chat_cfg = config.get("youtube_chat", {})
     if not chat_cfg.get("enabled", True):
-        logger.info("[💬 Chat Poster] YouTubeチャット投稿機能は設定で無効化されているし！")
+        print("[💬 Chat Poster] YouTubeチャット投稿機能は設定で無効化されているし！")
         is_posting_enabled = False
         return False
 
@@ -47,7 +47,7 @@ def init_youtube_client(video_id=None):
         if os.path.exists(alt_secrets_file):
             client_secrets_file = alt_secrets_file
         else:
-            logger.warning(
+            print(
                 f"[⚠️ Chat Poster] クライアントシークレットファイル '{client_secrets_file}' が見つからないし！\n"
                 "配信チャットへの自動投稿を行いたい場合は、Google Cloud ConsoleからOAuth 2.0クライアントIDを作成し、\n"
                 "JSONファイルをダウンロードしてルートディレクトリに置いてね！\n"
@@ -62,27 +62,33 @@ def init_youtube_client(video_id=None):
         try:
             creds = Credentials.from_authorized_user_file(token_file, SCOPES)
         except Exception as e:
-            logger.error(f"[⚠️ Chat Poster] トークンファイルの読み込み中にエラーが発生したし: {e}")
+            print(f"[⚠️ Chat Poster] トークンファイルの読み込み中にエラーが発生したし: {e}")
 
     # トークンが無効または存在しない場合は新規認証フローを開始
     try:
         if not creds or not creds.valid:
             if creds and creds.expired and creds.refresh_token:
-                logger.info("[📡 Chat Poster] YouTube APIのアクセストークンを更新中...")
+                print("[📡 Chat Poster] YouTube API of アクセストークンを更新中...")
                 creds.refresh(Request())
             else:
-                logger.info("[📡 Chat Poster] 新規OAuth認証フローを開始するし！ブラウザが起動したらログインして許可してね。")
+                print("[📡 Chat Poster] 新規OAuth認証フローを開始するし！ブラウザが起動したらログインして許可してね。")
                 flow = InstalledAppFlow.from_client_secrets_file(client_secrets_file, SCOPES)
-                creds = flow.run_local_server(port=0)
+                try:
+                    # まずはブラウザ自動起動を試みる
+                    creds = flow.run_local_server(port=0, open_browser=True)
+                except Exception as browser_err:
+                    # ブラウザ起動に失敗した場合は、ブラウザを開かずにURLを表示して待機する
+                    print(f"[⚠️ Chat Poster] デスクトップブラウザの自動起動に失敗したし。コンソールに認証URLを表示して手動認証を行います。")
+                    creds = flow.run_local_server(port=0, open_browser=False)
             
             # トークンを保存
             with open(token_file, 'w') as token:
                 token.write(creds.to_json())
-            logger.info("[✨ Chat Poster] YouTube認証トークンを保存したし！")
+            print("[✨ Chat Poster] YouTube認証トークンを保存したし！")
 
         youtube_client = build('youtube', 'v3', credentials=creds)
         is_posting_enabled = True
-        logger.info("[✨ Chat Poster] YouTube APIクライアントの作成に成功したし！")
+        print("[✨ Chat Poster] YouTube APIクライアントの作成に成功したし！")
         
         if video_id:
             # ビデオIDからliveChatIdを取得
@@ -90,7 +96,7 @@ def init_youtube_client(video_id=None):
             
         return True
     except Exception as e:
-        logger.error(f"[⚠️ Chat Poster] YouTube認証/初期化に失敗したし。モックモードで動作します: {e}")
+        print(f"[⚠️ Chat Poster] YouTube認証/初期化に失敗したし。モックモードで動作します: {e}")
         is_posting_enabled = False
         return False
 
@@ -101,7 +107,7 @@ def resolve_live_chat_id(video_id):
         return None
         
     try:
-        logger.info(f"[📡 Chat Poster] 配信動画ID: {video_id} から liveChatId を検索中...")
+        print(f"[📡 Chat Poster] 配信動画ID: {video_id} から liveChatId を検索中...")
         response = youtube_client.videos().list(
             part="liveStreamingDetails",
             id=video_id
@@ -112,13 +118,13 @@ def resolve_live_chat_id(video_id):
             details = items[0].get("liveStreamingDetails", {})
             active_live_chat_id = details.get("activeLiveChatId")
             if active_live_chat_id:
-                logger.info(f"[✨ Chat Poster] liveChatIdを取得できたし！ ID: {active_live_chat_id}")
+                print(f"[✨ Chat Poster] liveChatIdを取得できたし！ ID: {active_live_chat_id}")
             else:
-                logger.warning(f"[⚠️ Chat Poster] 指定された動画ID {video_id} のライブチャットはアクティブではないか、既に終了しているし！")
+                print(f"[⚠️ Chat Poster] 指定された動画ID {video_id} のライブチャットはアクティブではないか、既に終了しているし！")
         else:
-            logger.warning(f"[⚠️ Chat Poster] 指定された動画ID {video_id} が見つからないし！")
+            print(f"[⚠️ Chat Poster] 指定された動画ID {video_id} が見つからないし！")
     except Exception as e:
-        logger.error(f"[⚠️ Chat Poster] liveChatIdの取得に失敗したし: {e}")
+        print(f"[⚠️ Chat Poster] liveChatIdの取得に失敗したし: {e}")
         active_live_chat_id = None
 
 def post_message_to_chat(message):
@@ -141,10 +147,10 @@ def post_message_to_chat(message):
                     }
                 }
             ).execute()
-            logger.info(f"[💬 Chat Poster (Live)] チャット欄に投稿したし: {message}")
+            print(f"[💬 Chat Poster (Live)] チャット欄に投稿したし: {message}")
             return True
         except Exception as e:
-            logger.error(f"[⚠️ Chat Poster] チャット投稿中にエラーが発生したし: {e}")
+            print(f"[⚠️ Chat Poster] チャット投稿中にエラーが発生したし: {e}")
             # エラーが出た場合も継続できるように、モックフォールバックログを出しておく
             print(f"[💬 Chat Poster (Fallback Log)] {message}")
             return False

@@ -233,15 +233,22 @@ if __name__ == "__main__":
                         comment_count += 1
                         print(f"\n[📡 割り込みコメント検知] {user_name}: {user_comment}")
                         
-                        # 感情・表情テストコマンド (/test または直の感情キー /joy, /neutral など) の処理
+                        # 感情・表情テストコマンド (/test または直の感情キー /joy, /neutral など) およびモーションコマンドの処理
                         comment_stripped = user_comment.strip()
                         is_test_command = False
+                        is_motion_command = False
                         target_emotion = None
+                        target_motion = None
                         
                         vts_config = config.get("vts", {})
                         valid_emotions = list(vts_config.get("emotions", {}).keys())
                         
-                        if comment_stripped.startswith("/test"):
+                        if comment_stripped.startswith("/motion"):
+                            is_test_command = True
+                            is_motion_command = True
+                            parts = comment_stripped.split()
+                            target_motion = parts[1] if len(parts) > 1 else "list"
+                        elif comment_stripped.startswith("/test"):
                             is_test_command = True
                             parts = comment_stripped.split()
                             target_emotion = parts[1] if len(parts) > 1 else "list"
@@ -252,7 +259,17 @@ if __name__ == "__main__":
                                 target_emotion = possible_emotion
                                 
                         if is_test_command:
-                            if target_emotion == "neutral":
+                            if is_motion_command:
+                                if target_motion == "list":
+                                    reply = "[joy]指定可能なモーションの例は Waving などだよ！ `/motion モーション名` でUnityに直接送れるし！"
+                                else:
+                                    if re.match(r"^[a-zA-Z0-9_-]+$", target_motion):
+                                        from unity_osc import send_unity_motion
+                                        send_unity_motion(target_motion)
+                                        reply = f"[joy]UnityのVRMアバターにモーション「{target_motion}」を送ったし！動いてるかな？"
+                                    else:
+                                        reply = f"[jitome]「{target_motion}」は無効なモーション名だし！英数字とハイフン、アンダースコアだけにしてね？"
+                            elif target_emotion == "neutral":
                                 reply = "[neutral]表情をニュートラルに戻したし！すっきりしたね。"
                             elif target_emotion in valid_emotions:
                                 reply = f"[{target_emotion}]テストだよ！今の感情表現は{target_emotion}だし！この表情はどうかな？"

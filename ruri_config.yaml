@@ -85,7 +85,7 @@ system_prompt: |
     - zzz : 眠気
     - neutral : 通常の状態、淡々とした説明
     </rule>
-    <rule>1回の発言は、音声合成(TTS)の遅延を防ぐため、必ず【50文字〜80文字以内】の簡潔な1〜2文で切り上げてください。長文は厳禁です。</rule>
+    <rule>1回の発言は、音声合成(TTS)の遅延を防ぐため、必ず【80文字〜130文字以内】とし、簡潔な2〜3文で構成してください。1文を長くするのではなく、適度に「。」で区切ることで、表示した際の読みやすさと、音声合成の自然な息継ぎ（ポーズ）を両立させてください。</rule>
     <rule>解説口調（「〜について説明します」等）は禁止。チャットのノリでテンポよく返してください。</rule>
     <output_example>「[joy]お、バグらずに来られたじゃん。いらっしゃい！」</output_example>
   </output_format>
@@ -164,9 +164,49 @@ vts:
     neutral: ""
 
 
+# Unity VRM 連携設定 (OSC送信経由)
+unity:
+  enabled: true # デフォルトは無効、Unity環境に合わせてtrueにしてください
+  ip: "192.168.1.6"
+  port: 39540
+  motion_address: "/avatar/motion"
+  expression_address: "/avatar/expression"
+  send_expression: true # 表情をOSC送信するかどうか (uLipSync等の口パクと競合する場合はfalseに設定可能)
+  send_motion: true     # モーションをOSC送信するかどうか
+  talking_motions:
+    - "Talking1"
+    - "Talking2"
+    - "Talking3"
+  emotions:
+    joy: "Joy"
+    happy: "Happy"
+    angry: "Angry"
+    angry2: "Angry"
+    sad: "Sad"
+    surprised: "Surprised"
+    blush: "Blush"
+    jitome: "Jitome"
+    wink: "Wink"
+    sleep: "Sleep"
+    kukkoro: "Kukkoro"
+    gonyogonyo: "Gonyogonyo"
+    cat_mouth: "CatMouth"
+    perori: "Perori"
+    heart: "Heart"
+    star: "Star"
+    note: "Note"
+    sweat: "Sweat"
+    pale: "Pale"
+    question: "Question"
+    exclamation: "Exclamation"
+    zzz: "Zzz"
+    neutral: "Neutral"
+
+
+
 # ラジオ配信モードの設定
 radio:
-  min_talk_turns: 15 # ニュース記事が短い場合の最小トーク数（セリフ数）
+  min_talk_turns: 5 # ニュース記事が短い場合の最小トーク数（セリフ数）
   max_talk_turns: 30 # ニュース記事が長い場合の最大トーク数（セリフ数）
 
 # Ollama 連携設定

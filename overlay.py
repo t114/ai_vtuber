@@ -18,7 +18,15 @@ def signal_handler(sig, frame):
 
 def update_obs_overlay(mode, ruri_msg, topic_title="", user_name="", user_comment="", voice_path=None, emotion="neutral"):
     """現在のるりちゃんの状態を軽量なJSONファイルに書き出す"""
+    # Unity OSCへの表情/モーション送信
+    try:
+        from unity_osc import send_unity_emotion
+        send_unity_emotion(emotion, is_speaking=(voice_path is not None))
+    except Exception as e:
+        print(f"[ERROR] Unity OSC送信中にエラーが発生したし: {e}")
+
     # 感情論理名からVTS表情ファイル名への解決
+
     vts_config = config.get("vts", {})
     emotions_map = vts_config.get("emotions", {})
     
@@ -327,7 +335,7 @@ def create_premium_overlay_html():
         let vtsWs = null;
         let vtsToken = localStorage.getItem('ruri_vts_token') || "";
         let vtsAuthenticated = false;
-        let currentActiveExpression = "";
+        let vtsActiveExpressions = new Set();
         let currentEmotion = "neutral";
 
         if (vtsEnabled) {
@@ -348,31 +356,49 @@ def create_premium_overlay_html():
                 };
                 
                 vtsWs.onmessage = (event) => {
-                    const msg = JSON.parse(event.data);
-                    if (msg.messageType === "AuthenticationTokenResponse") {
-                        vtsToken = msg.data.authenticationToken;
-                        localStorage.setItem('ruri_vts_token', vtsToken);
-                        console.log("[VTS] Token received and saved.");
-                        authenticateVTS(vtsToken);
-                    } else if (msg.messageType === "AuthenticationResponse") {
-                        if (msg.data.authenticated) {
-                            console.log("[VTS] Authenticated successfully!");
-                            vtsAuthenticated = true;
-                            if (currentEmotion !== "neutral") {
-                                setVTSExpression(currentEmotion);
+                    try {
+                        const msg = JSON.parse(event.data);
+                        if (msg.messageType === "AuthenticationTokenResponse") {
+                            vtsToken = msg.data.authenticationToken;
+                            localStorage.setItem('ruri_vts_token', vtsToken);
+                            console.log("[VTS] Token received and saved.");
+                            authenticateVTS(vtsToken);
+                        } else if (msg.messageType === "AuthenticationResponse") {
+                            if (msg.data.authenticated) {
+                                console.log("[VTS] Authenticated successfully!");
+                                vtsAuthenticated = true;
+                                requestVTSExpressionState();
+                                if (currentEmotion !== "neutral") {
+                                    setVTSExpression(currentEmotion);
+                                }
+                            } else {
+                                console.error("[VTS] Authentication failed:", msg.data.reason);
+                                localStorage.removeItem('ruri_vts_token');
+                                vtsToken = "";
+                                vtsWs.close();
                             }
-                        } else {
-                            console.error("[VTS] Authentication failed:", msg.data.reason);
-                            localStorage.removeItem('ruri_vts_token');
-                            vtsToken = "";
-                            vtsWs.close();
+                        } else if (msg.messageType === "ExpressionStateResponse") {
+                            if (msg.data && msg.data.expressions) {
+                                vtsActiveExpressions.clear();
+                                for (const expr of msg.data.expressions) {
+                                    if (expr.active) {
+                                        vtsActiveExpressions.add(expr.file);
+                                    }
+                                }
+                                console.log("[VTS] Synced active expressions:", Array.from(vtsActiveExpressions));
+                            }
                         }
+                    } catch (e) {
+                        console.error("[VTS] Error parsing message:", e);
                     }
                 };
                 
                 vtsWs.onclose = () => {
                     console.log("[VTS] WebSocket Closed. Reconnecting in 5 seconds...");
                     vtsAuthenticated = false;
+                    vtsMessageQueue = [];
+                    vtsProcessingQueue = false;
+                    vtsActiveExpressions.clear();
                     setTimeout(connectVTS, 5000);
                 };
 
@@ -395,7 +421,11 @@ def create_premium_overlay_html():
                     "pluginDeveloper": "Reppu"
                 }
             };
-            vtsWs.send(JSON.stringify(req));
+            try {
+                vtsWs.send(JSON.stringify(req));
+            } catch (e) {
+                console.error("[VTS] Failed to send TokenReq:", e);
+            }
         }
 
         function authenticateVTS(token) {
@@ -410,43 +440,51 @@ def create_premium_overlay_html():
                     "authenticationToken": token
                 }
             };
-            vtsWs.send(JSON.stringify(req));
+            try {
+                vtsWs.send(JSON.stringify(req));
+            } catch (e) {
+                console.error("[VTS] Failed to send AuthReq:", e);
+            }
         }
 
-        function setVTSExpression(emotionOrFile) {
-            if (!vtsEnabled || !vtsAuthenticated || !vtsWs || vtsWs.readyState !== WebSocket.OPEN) return;
-            
-            // 旧互換として感情論理名からマップを引く。なければ直接ファイル名として扱う
-            const targetExpression = vtsEmotionsMap[emotionOrFile] || emotionOrFile || "";
-            
-            // 以前アクティブだった表情があれば、まずそれを確実に即時OFFにする
-            if (currentActiveExpression && currentActiveExpression !== targetExpression) {
-                sendExpressionActivation(currentActiveExpression, false);
-                console.log(`[VTS] Deactivated previous expression immediately: ${currentActiveExpression}`);
-            }
-            
-            // 安全策として、登録されている他の表情ファイルも、VTS APIのバッファ溢れ（一斉送信ドロップ）を防ぐためにディレイを設けて順次OFFにする
-            const uniqueExpressions = new Set(Object.values(vtsEmotionsMap));
-            let delay = 0;
-            for (const expr of uniqueExpressions) {
-                if (expr && expr !== targetExpression && expr !== currentActiveExpression) {
-                    setTimeout(() => {
-                        if (vtsWs && vtsWs.readyState === WebSocket.OPEN) {
-                            sendExpressionActivation(expr, false);
-                        }
-                    }, delay);
-                    delay += 25; // 25ms間隔で送信
+        function requestVTSExpressionState() {
+            const req = {
+                "apiName": "VTubeStudioPublicAPI",
+                "apiVersion": "1.0",
+                "requestID": "ExprStateReq",
+                "messageType": "ExpressionStateRequest",
+                "data": {
+                    "details": false
                 }
+            };
+            vtsMessageQueue.push(req);
+            processVTSQueue();
+        }
+
+        let vtsMessageQueue = [];
+        let vtsProcessingQueue = false;
+
+        function processVTSQueue() {
+            if (vtsProcessingQueue || vtsMessageQueue.length === 0) return;
+            if (!vtsWs || vtsWs.readyState !== WebSocket.OPEN) {
+                vtsMessageQueue = [];
+                vtsProcessingQueue = false;
+                return;
             }
-            
-            if (targetExpression) {
-                sendExpressionActivation(targetExpression, true);
-                currentActiveExpression = targetExpression;
-                console.log(`[VTS] Activated expression: ${targetExpression}`);
-            } else {
-                currentActiveExpression = "";
-                console.log(`[VTS] Cleared all expressions. Back to neutral.`);
+            vtsProcessingQueue = true;
+            const req = vtsMessageQueue.shift();
+            try {
+                vtsWs.send(JSON.stringify(req));
+            } catch (e) {
+                console.error("[VTS] WebSocket send error:", e);
+                vtsProcessingQueue = false;
+                vtsMessageQueue = [];
+                return;
             }
+            setTimeout(() => {
+                vtsProcessingQueue = false;
+                processVTSQueue();
+            }, 80); // 80ms delay between messages to respect VTube Studio rate limit (15 req/sec)
         }
 
         function sendExpressionActivation(expressionFile, active) {
@@ -460,7 +498,42 @@ def create_premium_overlay_html():
                     "active": active
                 }
             };
-            vtsWs.send(JSON.stringify(req));
+            vtsMessageQueue.push(req);
+            
+            if (active) {
+                vtsActiveExpressions.add(expressionFile);
+            } else {
+                vtsActiveExpressions.delete(expressionFile);
+            }
+            
+            processVTSQueue();
+        }
+
+        function setVTSExpression(emotionOrFile) {
+            if (!vtsEnabled || !vtsAuthenticated || !vtsWs || vtsWs.readyState !== WebSocket.OPEN) return;
+            
+            // 感情論理名から表情ファイル名への解決（"neutral" のように空文字に対応するキーも正しく処理する）
+            const targetExpression = (emotionOrFile in vtsEmotionsMap) ? vtsEmotionsMap[emotionOrFile] : (emotionOrFile || "");
+            
+            console.log(`[VTS] setVTSExpression: emotionOrFile="${emotionOrFile}", targetExpression="${targetExpression}"`);
+            
+            // 1. ターゲット表情以外の現在アクティブな表情をすべてOFFにする
+            for (const activeExpr of vtsActiveExpressions) {
+                if (activeExpr !== targetExpression) {
+                    sendExpressionActivation(activeExpr, false);
+                    console.log(`[VTS] Queued deactivation for: ${activeExpr}`);
+                }
+            }
+            
+            // 2. ターゲット表情をONにする（空文字でない場合のみ）
+            if (targetExpression) {
+                if (!vtsActiveExpressions.has(targetExpression)) {
+                    sendExpressionActivation(targetExpression, true);
+                    console.log(`[VTS] Queued activation for: ${targetExpression}`);
+                } else {
+                    console.log(`[VTS] Expression already active: ${targetExpression}`);
+                }
+            }
         }
 
         let currentMode = "";

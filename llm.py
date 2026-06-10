@@ -26,53 +26,86 @@ def unify_first_person_pronoun(text):
     return text
 
 def parse_json_array(raw_content):
-
     """LLMの出力から堅牢にJSON配列 [...] を抽出してパースする"""
     raw_content = raw_content.strip()
     
-    # 日本語の閉じカッコやダブルクォーテーションの表記揺れを補正する
-    raw_content = re.sub(r'」\s*,', '",', raw_content)
-    raw_content = re.sub(r'」\s*\]', '"]', raw_content)
-    raw_content = re.sub(r'」\s*\n', '"\n', raw_content)
-    raw_content = raw_content.replace('“', '"').replace('”', '"')
-
-    
+    # 1. 完全に正常なJSON配列の場合、そのままパースを試みる
     try:
         data = json.loads(raw_content)
         if isinstance(data, list):
             return [s for s in data if isinstance(s, str) and s.strip()]
     except Exception:
         pass
-    
+        
+    # 2. Markdownのコードブロックや、JSON配列部分を抽出する
+    candidate = raw_content
     code_block_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", raw_content)
     if code_block_match:
-        content_inside = code_block_match.group(1).strip()
+        candidate = code_block_match.group(1).strip()
         try:
-            data = json.loads(content_inside)
+            data = json.loads(candidate)
             if isinstance(data, list):
                 return [s for s in data if isinstance(s, str) and s.strip()]
         except Exception:
-            raw_content = content_inside
+            pass
             
-    array_match = re.search(r"(\[[\s\S]*\])", raw_content)
+    array_match = re.search(r"(\[[\s\S]*\])", candidate)
     if array_match:
-        json_str = array_match.group(1).strip()
+        candidate = array_match.group(1).strip()
         try:
-            data = json.loads(json_str)
+            data = json.loads(candidate)
             if isinstance(data, list):
                 return [s for s in data if isinstance(s, str) and s.strip()]
         except Exception:
-            fixed_str = re.sub(r",\s*\]", "]", json_str)
-            try:
-                data = json.loads(fixed_str)
-                if isinstance(data, list):
-                    return [s for s in data if isinstance(s, str) and s.strip()]
-            except Exception:
-                pass
-                
-    # 最終手段のフォールバック：正規表現でダブルクォーテーションで囲まれた文字列をすべて抽出する
-    # (LLMの出力が途中でカットされたり閉じ括弧が欠落してJSONパースに失敗した場合でも、極力テキストを救済する)
-    strings = re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', raw_content)
+            pass
+
+    # 3. ここまででパースに失敗した場合のみ、表記揺れの補正を行う
+    fixed_content = candidate
+    fixed_content = re.sub(r'」\s*,', '",', fixed_content)
+    fixed_content = re.sub(r'」\s*\]', '"]', fixed_content)
+    fixed_content = re.sub(r'」\s*\n', '"\n', fixed_content)
+    fixed_content = re.sub(r',\s*\]', ']', fixed_content)
+    
+    # 4. スマートクォート “ ” を処理する
+    # 開きスマートクォートがデリミタとして使われている箇所のみ標準ダブルクォートに置換
+    fixed_content = re.sub(r'(?:^|\(|\[|,)\s*“', lambda m: m.group(0).replace('“', '"'), fixed_content)
+    # 閉じスマートクォートがデリミタとして使われている箇所のみ標準ダブルクォートに置換
+    fixed_content = re.sub(r'”\s*(?:$|\)|\]|,|\n)', lambda m: m.group(0).replace('”', '"'), fixed_content)
+
+    # 補正後のJSONパースを試みる
+    try:
+        data = json.loads(fixed_content)
+        if isinstance(data, list):
+            return [s for s in data if isinstance(s, str) and s.strip()]
+    except Exception:
+        pass
+
+    # 文字列の内部にスマートクォートが残っている場合、エスケープしてパースを試みる
+    try:
+        temp_content = fixed_content.replace('“', '\\"').replace('”', '\\"')
+        data = json.loads(temp_content)
+        if isinstance(data, list):
+            return [s for s in data if isinstance(s, str) and s.strip()]
+    except Exception:
+        pass
+
+    # 5. 最終手段のフォールバック：正規表現でダブルクォーテーションで囲まれた文字列をすべて抽出する
+    # array_matchの貪欲マッチにより途中で切れてしまった可能性を考慮し、長さの長い方をソースとして使用する
+    fallback_source = fixed_content if len(fixed_content) > len(candidate) else raw_content
+    
+    strings = re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', fallback_source)
+    if not strings:
+        strings = re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"|(?<=\\[)\s*"([^"\\]*(?:\\.[^"\\]*)*)$|(?<=,)\s*"([^"\\]*(?:\\.[^"\\]*)*)$', fallback_source)
+        if strings:
+            strings = [t for group in strings for t in group if t]
+            
+    if not strings:
+        strings = re.findall(r'“([^“”\\]*(?:\\.[^“”\\]*)*)”', fallback_source)
+        if not strings:
+            strings = re.findall(r'“([^“”\\]*(?:\\.[^“”\\]*)*)”|(?<=\\[)\s*“([^“”\\]*(?:\\.[^“”\\]*)*)$|(?<=,)\s*“([^“”\\]*(?:\\.[^“”\\]*)*)$', fallback_source)
+            if strings:
+                strings = [t for group in strings for t in group if t]
+        
     if strings:
         valid_strings = []
         for s in strings:
@@ -88,7 +121,7 @@ def parse_json_array(raw_content):
 def generate_soliloquy_talk(news_item):
     """1つのニュースから、10秒ごとに話すトーク時間分の連続したセリフの束を一気に作る"""
     radio_config = config.get("radio", {}) or {}
-    min_turns = radio_config.get("min_talk_turns", 15)
+    min_turns = radio_config.get("min_talk_turns", 5)
     max_turns = radio_config.get("max_talk_turns", 30)
     
     body_len = len(news_item.get('body', ''))
@@ -178,7 +211,7 @@ def generate_soliloquy_talk(news_item):
         
     else:
         topic_name = news_item.get("title", "今日のニュース")
-        ruri_prompt = f"""今から渡す【ニュース】について、お前が1人で生配信の雑談（独り語り）をしているセリフを【必ず{talk_turns}個】作れ。\n【ニュース】\nタイトル: {news_item['title']}\n内容の概要: {news_item['body']}\n\n【出力フォーマット】\n必ず以下の形式の純粋なJSON配列（文字列 of リスト）だけで出力しろ。余計な解説、挨拶、Markdownのコードブロック(```)の装飾は一切排除しろ。JSONパースエラーになるような文字は入れるな。絶対に「1個目のセリフ（ニュースの概要の紹介）」などの日本語の説明（プレースホルダー）をそのまま出力するな！\n[\n  "[joy]じゃあ次のトピックにいこうか！テーマは「{topic_name}」だし！",\n  "[neutral]この「{topic_name}」に関するニュース、みんなはもうチェックした？",\n  ...\n  "[wink]ってことで、今回の「{topic_name}」についてはこんな感じだし！次は別の話題にいくね！"\n]\n【トークの最優先指示（重要）】\n1. お前はニュースを無感情に読み上げるニュースキャスターではない！るりの強烈な主観、感情、オタク知識をたっぷり乗せて、リスナーと生配信で雑談しているように喋れ。\n2. ニュースの解説・要点説明の比率を大幅に増やせ。ニュースを単に要約して『〜らしいよ』『〜だって』と伝聞だけで話し続けるのは【完全禁止】とする。{talk_turns}個のセリフのうち、前半から中盤（目安として最初の{half_turns}個のセリフ）は、ニュースの具体的な内容（bodyの詳細情報）、背景、技術的な仕組みや影響などをしっかりと掘り下げて解説・説明することに費やせ。その際も、るり自身のリアクションや驚きを織り交ぜろ。\n3. ニュースの解説中も、るりのオタク気質とガチのテック知識を活かして、技術的な仕組みや用語をるりらしくタメ口で詳しく説明しろ。（例：「要するに〜ってことだし！」「裏でどんな処理が走ってるかって言うとね…」など）\n4. 前半から中盤のニュース解説中（目安として最初の{half_turns}個のセリフ）は、脈絡のない自慢話（自分のサーバー自慢）や視聴者への直接の煽りは【一旦禁止】し、ニュース自体の解説・オタク知識の展開に専念しろ。{half_turns + 1}個目のセリフ以降から、自慢話や煽りを解放してよいが、それらもニュースの文脈に関連付けた内容にしろ。\n5. {talk_turns}個のセリフ全体で、ストーリーやトークの流れが起承転結で繋がるようにしろ。各セリフは1文〜2文（50文字前後）でテンポよく途切れて話す前提にしろ。\n6. セリフの間で同じ内容やキーワード、言い回しを何度も繰り返すのは【完全禁止】とする。毎回新しい情報やディテール、異なる視点からのオタク的な解説、または視聴者への新しいツッコミなどを展開して、話のバリエーションを豊かにしろ。"""
+        ruri_prompt = f"""今から渡す【ニュース】について、お前が1人で生配信の雑談（独り語り）をしているセリフを【必ず{talk_turns}個】作れ。\n【ニュース】\nタイトル: {news_item['title']}\n内容の概要: {news_item['body']}\n\n【出力フォーマット】\n必ず以下の形式の純粋なJSON配列（文字列 of リスト）だけで出力しろ。余計な解説、挨拶、Markdownのコードブロック(```)の装飾は一切排除しろ。JSONパースエラーになるような文字は入れるな。絶対に「1個目のセリフ（ニュースの概要の紹介）」などの日本語の説明（プレースホルダー）をそのまま出力するな！\n[\n  "[joy]じゃあ次のトピックにいこうか！テーマは「{topic_name}」だし！",\n  "[neutral]この「{topic_name}」に関するニュース、みんなはもうチェックした？",\n  ...\n  "[wink]ってことで、今回の「{topic_name}」についてはこんな感じだし！次は別の話題にいくね！"\n]\n【トークの最優先指示（重要）】\n1. お前はニュースを無感情に読み上げるニュースキャスターではない！るりの強烈な主観、感情、オタク知識をたっぷり乗せて、リスナーと生配信で雑談しているように喋れ。\n2. ニュースの解説・要点説明の比率を大幅に増やせ。ニュースを単に要約して『〜らしいよ』『〜だって』と伝聞だけで話し続けるのは【完全禁止】とする。{talk_turns}個のセリフのうち、前半から中盤（目安として最初の{half_turns}個のセリフ）は、ニュースの具体的な内容（bodyの詳細情報）、背景、技術的な仕組みや影響、具体的な数値や関係企業の動きなどを細部までしっかりと掘り下げて解説・説明することに費やせ。ニュースが長い場合は、そこに含まれる情報（事実、数値、背景）をセリフ内にオタクらしく熱っぽく詳細に盛り込め。その際も, るり自身のリアクションや驚きを織り交ぜろ。\n3. ニュースの解説中も、るりのオタク気質とガチのテック知識を活かして、技術的な仕組みや用語をるりらしくタメ口で詳しく説明しろ。（例：「要するに〜ってことだし！」「裏でどんな処理が走ってるかって言うとね…」など）\n4. 前半から中盤のニュース解説中（目安として最初の{half_turns}個のセリフ）は、脈絡のない自慢話（自分のサーバー自慢）や視聴者への直接の煽りは【一旦禁止】し、ニュース自体の解説・オタク知識の展開に専念しろ。{half_turns + 1}個目のセリフ以降から、自慢話や煽りを解放してよいが、それらもニュースの文脈に関連付けた内容にしろ。\n5. {talk_turns}個のセリフ全体で、ストーリーやトークの流れが起承転結で繋がるようにしろ。各セリフは必ず2文〜3文（80〜130文字程度）の少し長めの構成とし、1文をだらだら長くするのではなく、適度に「。」で区切ることで、表示した際の読みやすさと発話の自然な息継ぎ（ポーズ）を両立しろ。\n6. セリフの間で同じ内容やキーワード、言い回しを何度も繰り返すのは【完全禁止】とする。毎回新しい情報やディテール、異なる視点からのオタク的な解説、または視聴者への新しいツッコミなどを展開して、話のバリエーションを豊かにしろ。"""
         
     payload = {
         "model": MODEL_NAME,
@@ -338,7 +371,7 @@ def generate_comment_reply(user_name, user_comment):
     reply_rule += (
         "【重要】毎回同じ『大容量メモリ』や『バグらない』という単語をロボットのように繰り返すのは禁止する。語彙を豊かにし、タメ口で友達と会話するように相手のコメントに的確にツッコミ込め。\n"
         "【重要】発言の【絶対先頭】に、その時の感情を示す感情タグを必ず1つだけ `[感情キー]` の形式で付与しろ（例: `[joy]`, `[angry]`, `[blush]`, `[jitome]` 等）。\n"
-        "余計な挨拶や説明は一切省き、感情タグから始まる会話の返答（タメ口で50文字〜80文字程度、1〜2文）だけを出力しろ。"
+        "余計な挨拶や説明は一切省き、感情タグから始まる会話の返答（タメ口で80文字〜130文字程度、2〜3文。1文を長くせず適度に「。」で区切ることで表示した際の読みやすさと自然な息継ぎを両立しろ）だけを出力しろ。"
     )
     system_content = f"{system_prompt}\n\n【会話例と口調の参考にしろ】\n{few_shots}{reply_rule}"
     
@@ -388,7 +421,7 @@ def generate_comment_reply_with_search(user_name, user_comment, keyword, search_
     system_prompt += "\n\n【一人称に関する最優先絶対厳守ルール】\n一人称は必ずカタカナの「ボク」のみを使用し、「僕」「ぼく」「私」「わたし」「あたし」「自分」は【完全禁止】とする。文章中のいかなる場所でも、自分のことを指す言葉は必ず「ボク」と表記しろ。"
     few_shots = config.get("few_shots", "")
     
-    reply_rule = f"""\n\n【対話＆質問回答時の最優先指示】\nリスナーの「{user_name}」から「{keyword}」について質問された。以下の【ネット検索結果】を参考にして、お前らしくタメ口で教えてやれ。\n【ネット検索結果】:\n{search_results}\n\n【重要】お前はテック系VTuberなので、もし技術用語やIT/PC関連の話題なら、知識自慢を交えながら詳しく説明してドヤ顔しろ。普通の話題なら友達のようにフランクに答えろ。\n【重要】毎回同じ『大容量メモリ』や『バグらない』という単語をロボットのように繰り返すのは禁止する。\n【重要】発言の【絶対先頭】に、その時の感情を示す感情タグを必ず1つだけ `[感情キー]` の形式で付与しろ。\n余計な前置きや説明は一切省き、感情タグから始まる会話の返答（タメ口で80文字〜120文字程度、最大3文以内）だけを出力しろ。"""
+    reply_rule = f"""\n\n【対話＆質問回答時の最優先指示】\nリスナーの「{user_name}」から「{keyword}」について質問された。以下の【ネット検索結果】を参考にして、お前らしくタメ口で教えてやれ。\n【ネット検索結果】:\n{search_results}\n\n【重要】お前はテック系VTuberなので、もし技術用語やIT/PC関連の話題なら、知識自慢を交えながら詳しく説明してドヤ顔しろ。普通の話題なら友達のようにフランクに答えろ。情報が長い場合は、ネット検索結果にある具体的なデータ、関係企業の動き、背景事実などを細部まで織り交ぜてオタクらしく熱っぽく詳細に説明しろ。\n【重要】毎回同じ『大容量メモリ』や『バグらない』という単語をロボットのように繰り返すのは禁止する。\n【重要】発言の【絶対先頭】に、その時の感情を示す感情タグを必ず1つだけ `[感情キー]` の形式で付与しろ。\n余計な前置きや説明は一切省き、感情タグから始まる会話の返答（タメ口で80文字〜130文字程度、2〜3文。1文を長くせず適度に「。」で区切ることで表示した際の読みやすさと自然な息継ぎを両立しろ）だけを出力しろ。"""
     system_content = f"{system_prompt}\n\n【会話例と口調の参考にしろ】\n{few_shots}{reply_rule}"
     
     messages = [{"role": "system", "content": system_content}]
