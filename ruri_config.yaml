@@ -101,7 +101,7 @@ few_shots: |
 
 # VOICEVOX 連携設定
 voicevox:
-  enabled: true
+  enabled: false
   api_url: "http://localhost:50021"
   speaker_id: 2 # キャラクター選択 (2: 四国めたん ノーマル, 8: 春日部つむぎ, 3: ずんだもん)
   speed_scale: 1.15 # るりちゃんらしく少し早口にする
@@ -136,37 +136,37 @@ voicevox:
 
 # Style-Bert-VITS2 (Bert VITS2 JP Extra) 連携設定
 bert_vits2:
-  enabled: false # VOICEVOXと排他利用する場合はこちらをtrue、voicevoxをfalseにしてください
+  enabled: true # VOICEVOXと排他利用する場合はこちらをtrue、voicevoxをfalseにしてください
   api_url: "http://localhost:5000"
   speaker_id: 0
-  model_name: "" # 指定したいモデル名があれば記述、空の場合は初期ロードされているモデルを使用します
+  model_name: "amitaro" # 指定したいモデル名があれば記述、空の場合は初期ロードされているモデルを使用します
   length_scale: 1.0 # 話速 (1.0が標準、小さいほど早く、大きいほど遅くなります)
   sdp_ratio: 0.2
   local_playback: false # PCローカル側での音声再生設定
   # 感情に応じたStyle-Bert-VITS2のスタイル設定（ご利用のモデルのスタイル名に合わせてください）
   emotion_styles:
-    joy: "Joy"
-    happy: "Happy"
-    angry: "Angry"
-    angry2: "Angry"
-    sad: "Sad"
-    surprised: "Surprised"
-    blush: "Happy"
-    jitome: "Neutral"
-    wink: "Happy"
-    sleep: "Neutral"
-    kukkoro: "Neutral"
-    gonyogonyo: "Neutral"
-    cat_mouth: "Neutral"
-    perori: "Neutral"
-    heart: "Happy"
-    star: "Happy"
-    note: "Neutral"
-    sweat: "Neutral"
-    pale: "Sad"
-    question: "Neutral"
-    exclamation: "Neutral"
-    zzz: "Neutral"
+    joy: "02"
+    happy: "02"
+    angry: "04"
+    angry2: "04"
+    sad: "03"
+    surprised: "02"
+    blush: "02"
+    jitome: "01"
+    wink: "02"
+    sleep: "03"
+    kukkoro: "01"
+    gonyogonyo: "03"
+    cat_mouth: "01"
+    perori: "02"
+    heart: "02"
+    star: "02"
+    note: "02"
+    sweat: "01"
+    pale: "03"
+    question: "01"
+    exclamation: "02"
+    zzz: "03"
     neutral: "Neutral"
 
 

@@ -3,7 +3,7 @@
 help:
 	@echo "=== Ruri AI VTuber Execution Manager ==="
 	@echo "Available commands:"
-	@echo "  make start          - Start VOICEVOX (if not running) and Ruri AI VTuber"
+	@echo "  make start          - Start VOICEVOX or Style-Bert-VITS2 (based on config) and Ruri"
 	@echo "  make run            - Run Ruri AI VTuber directly"
 	@echo "  make start-voicevox - Run VOICEVOX Engine in Docker (background)"
 	@echo "  make stop-voicevox  - Stop VOICEVOX Engine Docker container"
@@ -43,11 +43,25 @@ status:
 	@docker ps -a -f name=voicevox-engine --format "{{.Status}}" || echo "Not Found"
 
 start:
-	@if ! curl -s --connect-timeout 2 http://localhost:50021/version >/dev/null; then \
-		$(MAKE) start-voicevox; \
-		echo "Waiting for VOICEVOX to be ready..."; \
-		until curl -s --connect-timeout 2 http://localhost:50021/version >/dev/null; do sleep 1; done; \
-	fi
-	@echo "VOICEVOX is ready!"
-	@echo "Starting Ruri..."
+	@BERT_ENABLED=$$(.venv/bin/python3 -c "import yaml; config=yaml.safe_load(open('ruri_config.yaml')); print('true' if config.get('bert_vits2', {}).get('enabled', False) else 'false')"); \
+	VOICEVOX_ENABLED=$$(.venv/bin/python3 -c "import yaml; config=yaml.safe_load(open('ruri_config.yaml')); print('true' if config.get('voicevox', {}).get('enabled', False) else 'false')"); \
+	if [ "$$BERT_ENABLED" = "true" ]; then \
+		if ! curl -s --connect-timeout 2 http://localhost:5000/models/info >/dev/null; then \
+			echo "Starting Style-Bert-VITS2 API server..."; \
+			cd /home/reppu/Style-Bert-VITS2 && ./venv/bin/python3 server_fastapi.py >server.log 2>&1 & \
+			echo "Waiting for Style-Bert-VITS2 to be ready..."; \
+			until curl -s --connect-timeout 2 http://localhost:5000/models/info >/dev/null; do sleep 1; done; \
+		fi; \
+		echo "Style-Bert-VITS2 is ready!"; \
+	fi; \
+	if [ "$$VOICEVOX_ENABLED" = "true" ]; then \
+		if ! curl -s --connect-timeout 2 http://localhost:50021/version >/dev/null; then \
+			$(MAKE) start-voicevox; \
+			echo "Waiting for VOICEVOX to be ready..."; \
+			until curl -s --connect-timeout 2 http://localhost:50021/version >/dev/null; do sleep 1; done; \
+		fi; \
+		echo "VOICEVOX is ready!"; \
+	fi; \
+	echo "Starting Ruri..."
 	@.venv/bin/python3 vtuber_mediator.py
+
