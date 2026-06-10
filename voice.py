@@ -129,21 +129,9 @@ def get_kana_pronunciation_via_llm(text):
     return text
 
 def generate_voice_wav(text, emotion="neutral"):
-    """VOICEVOXを使って音声ファイルを生成し、一時ファイル名（パス）を返す"""
-    vv_config = config.get("voicevox", {})
-    if not vv_config.get("enabled", False):
-        return None
-        
-    api_url = vv_config.get("api_url", "http://localhost:50021")
-    speaker = vv_config.get("speaker_id", 2)
-    
-    # 感情に応じたスピーカーID（スタイル）があれば上書きする
-    emotion_speakers = vv_config.get("emotion_speakers", {})
-    if emotion in emotion_speakers:
-        speaker = emotion_speakers[emotion]
-        
-    speed_scale = vv_config.get("speed_scale", 1.15)
-    
+    """音声ファイルを生成し、一時ファイル名（パス）を返す。
+    VOICEVOX または Style-Bert-VITS2 の有効な方を使用する。
+    """
     # 音声合成用の前処理。HTML/XMLタグや不要な記号の除去。
     clean_text = re.sub(r'<[^>]*>', '', text)
     clean_text = re.sub(r'[\(\)（）「」『』\[\]【】\*\-\_\~\!\?]', ' ', clean_text)
@@ -157,7 +145,32 @@ def generate_voice_wav(text, emotion="neutral"):
     
     if not clean_text:
         return None
+
+    # Style-Bert-VITS2 が有効な場合
+    bert_config = config.get("bert_vits2", {})
+    if bert_config.get("enabled", False):
+        return generate_bert_vits2_wav(clean_text, emotion)
+
+    # VOICEVOX が有効な場合
+    vv_config = config.get("voicevox", {})
+    if vv_config.get("enabled", False):
+        return generate_voicevox_wav(clean_text, emotion)
+
+    return None
+
+def generate_voicevox_wav(clean_text, emotion="neutral"):
+    """VOICEVOXを使って音声ファイルを生成し、一時ファイル名（パス）を返す"""
+    vv_config = config.get("voicevox", {})
+    api_url = vv_config.get("api_url", "http://localhost:50021")
+    speaker = vv_config.get("speaker_id", 2)
+    
+    # 感情に応じたスピーカーID（スタイル）があれば上書きする
+    emotion_speakers = vv_config.get("emotion_speakers", {})
+    if emotion in emotion_speakers:
+        speaker = emotion_speakers[emotion]
         
+    speed_scale = vv_config.get("speed_scale", 1.15)
+    
     print(f"[📢 VOICEVOX 音声生成中...] (Style ID: {speaker}) {clean_text}")
     try:
         # 1. 音声合成用のクエリを作成
@@ -190,14 +203,61 @@ def generate_voice_wav(text, emotion="neutral"):
         print(f"[ERROR] VOICEVOXでの音声生成に失敗したし: {e}")
         return None
 
+def generate_bert_vits2_wav(clean_text, emotion="neutral"):
+    """Style-Bert-VITS2を使って音声ファイルを生成し、一時ファイル名（パス）を返す"""
+    bert_config = config.get("bert_vits2", {})
+    api_url = bert_config.get("api_url", "http://localhost:5000")
+    speaker = bert_config.get("speaker_id", 0)
+    model_name = bert_config.get("model_name", "")
+    length_scale = bert_config.get("length_scale", 1.0)
+    sdp_ratio = bert_config.get("sdp_ratio", 0.2)
+    
+    # 感情に応じたスタイルを取得
+    style = "Neutral"
+    emotion_styles = bert_config.get("emotion_styles", {})
+    if emotion in emotion_styles:
+        style = emotion_styles[emotion]
+        
+    print(f"[📢 Style-Bert-VITS2 音声生成中...] (Speaker ID: {speaker}, Style: {style}) {clean_text}")
+    try:
+        params = {
+            "text": clean_text,
+            "speaker_id": speaker,
+            "style": style,
+            "length": length_scale,
+            "sdp_ratio": sdp_ratio
+        }
+        if model_name:
+            params["model_name"] = model_name
+            
+        res = requests.get(f"{api_url}/voice", params=params, timeout=30)
+        res.raise_for_status()
+        
+        wav_path = "temp_voice.wav"
+        with open(wav_path, "wb") as f:
+            f.write(res.content)
+            
+        return wav_path
+    except Exception as e:
+        print(f"[ERROR] Style-Bert-VITS2での音声生成に失敗したし: {e}")
+        return None
+
 def play_voice_wav(wav_path):
     """音声ファイルをシステムプレイヤーで再生する（サーバー側ローカル再生）"""
     if not wav_path or not os.path.exists(wav_path):
         return
         
-    # 重複再生を避けるため、configのlocal_playback設定を確認する
+    # 重複再生を避けるため、有効な方の config の local_playback 設定を確認する
+    bert_config = config.get("bert_vits2", {})
     vv_config = config.get("voicevox", {})
-    if not vv_config.get("local_playback", False):
+    
+    local_playback = False
+    if bert_config.get("enabled", False):
+        local_playback = bert_config.get("local_playback", False)
+    elif vv_config.get("enabled", False):
+        local_playback = vv_config.get("local_playback", False)
+        
+    if not local_playback:
         return
         
     try:

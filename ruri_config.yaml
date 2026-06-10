@@ -134,6 +134,42 @@ voicevox:
     neutral: 2      # ノーマル
 
 
+# Style-Bert-VITS2 (Bert VITS2 JP Extra) 連携設定
+bert_vits2:
+  enabled: false # VOICEVOXと排他利用する場合はこちらをtrue、voicevoxをfalseにしてください
+  api_url: "http://localhost:5000"
+  speaker_id: 0
+  model_name: "" # 指定したいモデル名があれば記述、空の場合は初期ロードされているモデルを使用します
+  length_scale: 1.0 # 話速 (1.0が標準、小さいほど早く、大きいほど遅くなります)
+  sdp_ratio: 0.2
+  local_playback: false # PCローカル側での音声再生設定
+  # 感情に応じたStyle-Bert-VITS2のスタイル設定（ご利用のモデルのスタイル名に合わせてください）
+  emotion_styles:
+    joy: "Joy"
+    happy: "Happy"
+    angry: "Angry"
+    angry2: "Angry"
+    sad: "Sad"
+    surprised: "Surprised"
+    blush: "Happy"
+    jitome: "Neutral"
+    wink: "Happy"
+    sleep: "Neutral"
+    kukkoro: "Neutral"
+    gonyogonyo: "Neutral"
+    cat_mouth: "Neutral"
+    perori: "Neutral"
+    heart: "Happy"
+    star: "Happy"
+    note: "Neutral"
+    sweat: "Neutral"
+    pale: "Sad"
+    question: "Neutral"
+    exclamation: "Neutral"
+    zzz: "Neutral"
+    neutral: "Neutral"
+
+
 # VTube Studio 連携設定 (プランA: OBSブラウザソース経由)
 vts:
   enabled: true
