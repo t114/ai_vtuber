@@ -70,12 +70,14 @@ def run_dream_phase():
         
         # 画像・動画生成用プロンプトの生成
         prompt_gen_prompt = (
-            "お前は超優秀な画像生成・動画生成AI（Stable Diffusion、Midjourney、Kling、Runway等）のプロンプトデザイナーだ。以下の「夢の内容」から、その情景を表現する高品質で詳細な英語の画像・動画生成用プロンプトを作成してください。\n\n"
+            "お前は超優秀な画像生成・動画生成AI（Stable Diffusion XL / Animagine XL 等）のプロンプトデザイナーだ。以下の「夢の内容」から、その情景を表現する高品質で詳細な英語の画像生成用プロンプト（ポジティブプロンプト）を作成してください。\n\n"
             "【プロンプト作成ルール】\n"
-            "1. 主人公は「AI VTuberのるり（英語表記: Ruri）」です。彼女の特徴「Ruri, a cute cyber anime girl with blue hair and glowing futuristic outfit」をベースにプロンプトを作成してください。\n"
-            "2. 夢のシチュエーションやアクションを具体的かつ視覚的な英語に落とし込んでください。\n"
-            "3. 画質や画風のクオリティを高めるキーワード（例: anime style, vibrant colors, cinematic lighting, 8k, detailed background）を適切に付与してください。\n"
-            "4. 余計な説明や前置き、解説などは一切出力せず、英語のプロンプト（カンマ区切りのタグ形式、または流暢な情景記述）のみを出力してください。\n\n"
+            "1. 出力はすべて英語の「カンマ区切りのタグ形式（Danbooruタグ形式）」で出力してください。流暢な英文（自然言語）は使用しないでください。\n"
+            "2. プロンプトは必ず以下の画質・画風を規定するキーワードから開始してください：\n"
+            "   `masterpiece, best quality, anime artwork, anime style, key visual, `\n"
+            "3. 主人公は「AI VTuberのるり（Ruri）」です。彼女の特徴を表すタグ `1girl, solo, ruri, cyber girl, blue hair, glowing futuristic outfit` を含めてください。\n"
+            "4. 夢の内容に「火花」「電気」「光」「風」「炎」などの強い視覚的エフェクトや動きがある場合、そのエフェクトを表現するタグ（例: `(flying bright orange electrical sparks:1.5)`, `(crackling electricity:1.3)` など）を、画質キーワードの直後（主人公のタグよりも前）の最前列に配置してください。背景と同化しないよう必要に応じて色や強さを指定してください。\n"
+            "5. 余計な説明、前置き、解説、見出しなどは一切出力せず、カンマ区切りの英語のタグリストのみを1行で出力してください。\n\n"
             f"【夢の内容】:\n{dream_content}"
         )
         
@@ -104,7 +106,17 @@ def run_dream_phase():
         
         image_prompt = "\n".join(clean_lines).strip().strip('"').strip("'").strip()
         
-        print(f"\n  [🎨 画像生成用プロンプト]\n  {image_prompt}")
+        # Animagine XL 向けの標準ネガティブプロンプト
+        DEFAULT_NEGATIVE_PROMPT = (
+            "(worst quality, low quality:1.4), lowres, bad anatomy, bad hands, text, error, "
+            "missing fingers, extra digit, fewer digits, cropped, normal quality, jpeg artifacts, "
+            "signature, watermark, username, blurry, artist name, photo, photorealistic, "
+            "watercolor, oil painting, sketch, 3d, rendering"
+        )
+        
+        print(f"\n  [🎨 画像生成用プロンプト]")
+        print(f"  Positive: {image_prompt}")
+        print(f"  Negative: {DEFAULT_NEGATIVE_PROMPT}")
         
         # 夢日記ファイル (dream_journal.txt) に記録
         try:
@@ -113,7 +125,9 @@ def run_dream_phase():
             with open("dream_journal.txt", "a", encoding="utf-8") as dj:
                 dj.write(f"=== 夢日記 ({timestamp}) ===\n")
                 dj.write(f"【夢の内容】\n{dream_content}\n\n")
-                dj.write(f"【画像・動画生成用プロンプト】\n{image_prompt}\n")
+                dj.write(f"【画像生成用プロンプト】\n")
+                dj.write(f"Positive: {image_prompt}\n")
+                dj.write(f"Negative: {DEFAULT_NEGATIVE_PROMPT}\n")
                 dj.write("="*50 + "\n\n")
             print("\n  ✓ 夢の内容とプロンプトを dream_journal.txt に保存したし！")
         except Exception as e:
