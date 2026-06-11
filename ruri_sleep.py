@@ -77,7 +77,8 @@ def run_dream_phase():
             "   `masterpiece, best quality, anime artwork, anime style, key visual, `\n"
             "3. 主人公は「AI VTuberのるり（Ruri）」です。彼女の特徴を表すタグ `1girl, solo, ruri, cyber girl, blue hair, glowing futuristic outfit` を含めてください。\n"
             "4. 夢の内容に「火花」「電気」「光」「風」「炎」などの強い視覚的エフェクトや動きがある場合、そのエフェクトを表現するタグ（例: `(flying bright orange electrical sparks:1.5)`, `(crackling electricity:1.3)` など）を、画質キーワードの直後（主人公のタグよりも前）の最前列に配置してください。背景と同化しないよう必要に応じて色や強さを指定してください。\n"
-            "5. 余計な説明、前置き、解説、見出しなどは一切出力せず、カンマ区切りの英語のタグリストのみを1行で出力してください。\n\n"
+            "5. 夢の内容に登場する「主要なオブジェクト、背景、状況」（例：空に浮かぶ本、本に書かれたC言語の文字、コンピュータサーバー、コード画面など）を省略せず、すべて英語のタグに変換してキャラクタータグの後に含めてください（例: `floating books, c programming books, computer servers` など）。\n"
+            "6. 余計な説明、前置き、解説、見出しなどは一切出力せず、カンマ区切りの英語のタグリストのみを1行で出力してください。\n\n"
             f"【夢の内容】:\n{dream_content}"
         )
         
