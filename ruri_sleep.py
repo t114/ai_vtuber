@@ -67,6 +67,58 @@ def run_dream_phase():
         print("\n" + "~"*40)
         print(f"  {dream_content}")
         print("~"*40)
+        
+        # 画像・動画生成用プロンプトの生成
+        prompt_gen_prompt = (
+            "お前は超優秀な画像生成・動画生成AI（Stable Diffusion、Midjourney、Kling、Runway等）のプロンプトデザイナーだ。以下の「夢の内容」から、その情景を表現する高品質で詳細な英語の画像・動画生成用プロンプトを作成してください。\n\n"
+            "【プロンプト作成ルール】\n"
+            "1. 主人公は「AI VTuberのるり（英語表記: Ruri）」です。彼女の特徴「Ruri, a cute cyber anime girl with blue hair and glowing futuristic outfit」をベースにプロンプトを作成してください。\n"
+            "2. 夢のシチュエーションやアクションを具体的かつ視覚的な英語に落とし込んでください。\n"
+            "3. 画質や画風のクオリティを高めるキーワード（例: anime style, vibrant colors, cinematic lighting, 8k, detailed background）を適切に付与してください。\n"
+            "4. 余計な説明や前置き、解説などは一切出力せず、英語のプロンプト（カンマ区切りのタグ形式、または流暢な情景記述）のみを出力してください。\n\n"
+            f"【夢の内容】:\n{dream_content}"
+        )
+        
+        payload_prompt = {
+            "model": MODEL_NAME,
+            "messages": [{"role": "user", "content": prompt_gen_prompt}],
+            "stream": False,
+            "options": {
+                "temperature": 0.5,
+                "num_predict": 200
+            }
+        }
+        
+        res_prompt = requests.post(OLLAMA_CHAT_URL, json=payload_prompt, timeout=30)
+        res_prompt.raise_for_status()
+        raw_prompt = res_prompt.json()['message']['content'].strip()
+        
+        # 不要な前置き文のクリーニング
+        lines = [l.strip() for l in raw_prompt.split("\n") if l.strip()]
+        clean_lines = []
+        for line in lines:
+            lowered = line.lower()
+            if any(x in lowered for x in ["here is", "this is", "generation prompt:", "prompt for", "prompt:", "please note", "designed to"]):
+                continue
+            clean_lines.append(line)
+        
+        image_prompt = "\n".join(clean_lines).strip().strip('"').strip("'").strip()
+        
+        print(f"\n  [🎨 画像生成用プロンプト]\n  {image_prompt}")
+        
+        # 夢日記ファイル (dream_journal.txt) に記録
+        try:
+            import datetime
+            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            with open("dream_journal.txt", "a", encoding="utf-8") as dj:
+                dj.write(f"=== 夢日記 ({timestamp}) ===\n")
+                dj.write(f"【夢の内容】\n{dream_content}\n\n")
+                dj.write(f"【画像・動画生成用プロンプト】\n{image_prompt}\n")
+                dj.write("="*50 + "\n\n")
+            print("\n  ✓ 夢の内容とプロンプトを dream_journal.txt に保存したし！")
+        except Exception as e:
+            print(f"\n  [WARNING] 夢日記の書き込みに失敗したし: {e}")
+            
     except Exception as e:
         print(f"[WARNING] 夢の生成に失敗したし: {e}")
 
