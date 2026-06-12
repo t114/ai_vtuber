@@ -2,6 +2,8 @@ import queue
 
 comment_queue = queue.Queue()
 chat_history = []
+glasses_on = False
+
 
 def add_to_history(role, content):
     """会話履歴を追加する。最大10発言（5往復）に制御"""

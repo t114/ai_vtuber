@@ -31,6 +31,7 @@ last_mock_time = time.time()
 next_mock_delay = random.randint(45, 70)
 
 def check_and_fetch_comments():
+
     """メインスレッドで安全にチャットを監視（または模擬コメントを生成）"""
     global chat_obj, last_mock_time, next_mock_delay, chat_connection_time
     
@@ -140,6 +141,8 @@ if __name__ == "__main__":
     ruri_memory.init_db()
 
     print(f"=== AI VTuber [{config['character']['name']}] 時事ネタ・無限独り語りラジオ ＆ YouTube割り込み対話モード起動 ===")
+
+
     
     # 簡易Webサーバーをバックグラウンドで起動
     start_http_server()
@@ -243,7 +246,60 @@ if __name__ == "__main__":
                         vts_config = config.get("vts", {})
                         valid_emotions = list(vts_config.get("emotions", {}).keys())
                         
-                        if comment_stripped.startswith("/motion"):
+                        if comment_stripped.startswith("/gemini"):
+                            # Geminiモード（メガネ状態）の手動トグル
+                            is_test_command = True
+                            parts = comment_stripped.split()
+                            import shared_state
+                            if len(parts) > 1:
+                                arg = parts[1].lower()
+                                if arg in ["on", "true", "1"]:
+                                    shared_state.glasses_on = True
+                                elif arg in ["off", "false", "0"]:
+                                    shared_state.glasses_on = False
+                            else:
+                                shared_state.glasses_on = not shared_state.glasses_on
+                                
+                            state_str = "ON (Gemini Mode)" if shared_state.glasses_on else "OFF (Ollama Mode)"
+                            reply = f"[joy]Geminiモード（メガネ状態）を {state_str} に切り替えたし！"
+                            emotion, clean_reply = extract_emotion(reply)
+                            print(f"るり(Geminiトグル応答): {clean_reply} (Glasses: {shared_state.glasses_on})")
+                            
+                            # 音声生成
+                            wav_path = generate_voice_wav(clean_reply, emotion=emotion)
+                            update_obs_overlay(
+                                mode="chat",
+                                ruri_msg=clean_reply,
+                                user_name=user_name,
+                                user_comment=user_comment,
+                                voice_path=wav_path,
+                                emotion=emotion
+                            )
+                            play_voice_wav(wav_path)
+                            
+                            duration = get_wav_duration(wav_path)
+                            pause_sec = config.get("voicevox", {}).get("pause_seconds", 1.5)
+                            total_wait = max(duration + pause_sec, 8.0)
+                            playback_steps = int((duration + 1.5) / 0.5)
+                            for _ in range(playback_steps):
+                                time.sleep(0.5)
+                            remaining_wait = total_wait - (playback_steps * 0.5)
+                            if remaining_wait > 0:
+                                smart_delay(remaining_wait)
+                                
+                            # 発話終了後にニュートラルに戻す（メガネ状態は維持）
+                            update_obs_overlay(
+                                mode="chat",
+                                ruri_msg=clean_reply,
+                                user_name=user_name,
+                                user_comment=user_comment,
+                                emotion="neutral"
+                            )
+                            interrupted = True
+                            continue
+                            
+                        elif comment_stripped.startswith("/motion"):
+
                             is_test_command = True
                             is_motion_command = True
                             parts = comment_stripped.split()
@@ -390,7 +446,12 @@ if __name__ == "__main__":
                                 ]
                                 is_self_q = any(k in q_keyword.lower() for k in self_keywords)
                                 
+                                # 質問回答時は自動でメガネ（Gemini Mode）をONにする
+                                import shared_state
+                                shared_state.glasses_on = True
+
                                 if is_self_q:
+
                                     # どの自己紹介トピックか特定してq_keywordを綺麗にする
                                     self_topic = "自己紹介"
                                     if "年齢" in q_keyword:
@@ -615,8 +676,11 @@ if __name__ == "__main__":
                 os._exit(0)
                 
             print("\n[INFO] 5分間のトーク枠が終了したし。次のニュースを探しにいくよ！\n")
+            import shared_state
+            shared_state.glasses_on = False
             try:
                 time.sleep(2)
+
             except KeyboardInterrupt:
                 print("\n\n[INFO] ラジオ配信を終了するよ！お疲れ様ー！")
                 os._exit(0)

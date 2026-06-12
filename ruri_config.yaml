@@ -256,3 +256,14 @@ youtube_chat:
   enabled: true
   client_secrets_file: "client_secrets.json"
   token_file: "youtube_token.json"
+
+
+# Gemini 連携 ＆ メガネ着用制御設定
+gemini:
+  model: "gemini-1.5-flash" # 使用するGeminiモデル (gemini-1.5-flash, gemini-1.5-pro など)
+  api_key: ""              # 空の場合は環境変数 GEMINI_API_KEY を参照
+  glasses_vts_expression: "glasses.exp3.json" # VTube Studioのメガネ用表情ファイル名
+  glasses_osc_on_expression: "glasses_on"    # Unity OSCでメガネをかけるExpression名
+  glasses_osc_off_expression: "glasses_off"  # Unity OSCでメガネを外すExpression名
+
+

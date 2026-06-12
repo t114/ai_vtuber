@@ -122,3 +122,28 @@ def send_unity_emotion(emotion_name, is_speaking=False):
         selected_motion = mapped_motion
 
     send_unity_motion(selected_motion)
+
+
+def send_unity_glasses(is_on):
+    """OSCの/avatar/expressionに対して、メガネ用のExpression名を送信する"""
+    global enabled, client, expression_address
+    if not enabled or not client:
+        return
+        
+    gemini_config = config.get("gemini", {}) or {}
+    if is_on:
+        expr_name = gemini_config.get("glasses_osc_on_expression", "glasses_on")
+    else:
+        expr_name = gemini_config.get("glasses_osc_off_expression", "glasses_off")
+        
+    try:
+        # 表情名としてのバリデーション（英数字、ハイフン、アンダースコア）
+        if not re.match(r"^[a-zA-Z0-9_-]+$", expr_name):
+            print(f"[OSC WARNING] Rejected unsafe glasses expression name: '{expr_name}'")
+            return
+            
+        client.send_message(expression_address, expr_name)
+        print(f"[OSC] Sent glasses command to Unity: {expression_address} -> {expr_name}")
+    except Exception as e:
+        print(f"[OSC ERROR] Failed to send glasses command to Unity: {e}")
+

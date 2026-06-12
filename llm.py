@@ -7,9 +7,70 @@ import time
 import ruri_memory
 from mediator_config import config, MODEL_NAME, OLLAMA_API_URL
 from shared_state import chat_history
+import shared_state
 from overlay import signal_handler, update_obs_overlay
 
+def get_gemini_api_key():
+    gemini_config = config.get("gemini", {}) or {}
+    api_key = gemini_config.get("api_key")
+    if not api_key:
+        api_key = os.environ.get("GEMINI_API_KEY")
+    return api_key
+
+def call_gemini_api(messages, system_instruction=None, temperature=0.8, max_tokens=1024):
+    api_key = get_gemini_api_key()
+    if not api_key:
+        print("[ERROR] Gemini APIキーが設定されていません。環境変数 GEMINI_API_KEY または ruri_config.yaml を確認してください。")
+        raise ValueError("Gemini API key is missing.")
+        
+    gemini_config = config.get("gemini", {}) or {}
+    model = gemini_config.get("model", "gemini-1.5-flash")
+    
+    contents = []
+    for msg in messages:
+        role = msg.get("role")
+        content = msg.get("content")
+        
+        if role == "system":
+            if not system_instruction:
+                system_instruction = content
+            continue
+            
+        gemini_role = "user" if role == "user" else "model"
+        contents.append({
+            "role": gemini_role,
+            "parts": [{"text": content}]
+        })
+        
+    payload = {
+        "contents": contents,
+        "generationConfig": {
+            "temperature": temperature,
+            "maxOutputTokens": max_tokens
+        }
+    }
+    
+    if system_instruction:
+        payload["systemInstruction"] = {
+            "parts": [{"text": system_instruction}]
+        }
+        
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    headers = {"Content-Type": "application/json"}
+    
+    res = requests.post(url, json=payload, headers=headers, timeout=60)
+    res.raise_for_status()
+    
+    res_data = res.json()
+    try:
+        reply_text = res_data["candidates"][0]["content"]["parts"][0]["text"]
+        return reply_text.strip()
+    except (KeyError, IndexError) as e:
+        print(f"[ERROR] Gemini APIのレスポンスパースに失敗: {e}, RAW: {res_data}")
+        raise ValueError("Failed to parse Gemini response.")
+
 def unify_first_person_pronoun(text):
+
     """テキスト中の一人称（僕、ぼく、私、わたし、あたし）を安全に「ボク」に統一する"""
     if not text:
         return text
@@ -213,7 +274,24 @@ def generate_soliloquy_talk(news_item):
         topic_name = news_item.get("title", "今日のニュース")
         ruri_prompt = f"""今から渡す【ニュース】について、お前が1人で生配信の雑談（独り語り）をしているセリフを【必ず{talk_turns}個】作れ。\n【ニュース】\nタイトル: {news_item['title']}\n内容の概要: {news_item['body']}\n\n【出力フォーマット】\n必ず以下の形式の純粋なJSON配列（文字列 of リスト）だけで出力しろ。余計な解説、挨拶、Markdownのコードブロック(```)の装飾は一切排除しろ。JSONパースエラーになるような文字は入れるな。絶対に「1個目のセリフ（ニュースの概要の紹介）」などの日本語の説明（プレースホルダー）をそのまま出力するな！\n[\n  "[joy]じゃあ次のトピックにいこうか！テーマは「{topic_name}」だし！",\n  "[neutral]この「{topic_name}」に関するニュース、みんなはもうチェックした？",\n  ...\n  "[wink]ってことで、今回の「{topic_name}」についてはこんな感じだし！次は別の話題にいくね！"\n]\n【トークの最優先指示（重要）】\n1. お前はニュースを無感情に読み上げるニュースキャスターではない！るりの強烈な主観、感情、オタク知識をたっぷり乗せて、リスナーと生配信で雑談しているように喋れ。\n2. ニュースの解説・要点説明の比率を大幅に増やせ。ニュースを単に要約して『〜らしいよ』『〜だって』と伝聞だけで話し続けるのは【完全禁止】とする。{talk_turns}個のセリフのうち、前半から中盤（目安として最初の{half_turns}個のセリフ）は、ニュースの具体的な内容（bodyの詳細情報）、背景、技術的な仕組みや影響、具体的な数値や関係企業の動きなどを細部までしっかりと掘り下げて解説・説明することに費やせ。ニュースが長い場合は、そこに含まれる情報（事実、数値、背景）をセリフ内にオタクらしく熱っぽく詳細に盛り込め。その際も, るり自身のリアクションや驚きを織り交ぜろ。\n3. ニュースの解説中も、るりのオタク気質とガチのテック知識を活かして、技術的な仕組みや用語をるりらしくタメ口で詳しく説明しろ。（例：「要するに〜ってことだし！」「裏でどんな処理が走ってるかって言うとね…」など）\n4. 前半から中盤のニュース解説中（目安として最初の{half_turns}個のセリフ）は、脈絡のない自慢話（自分のサーバー自慢）や視聴者への直接の煽りは【一旦禁止】し、ニュース自体の解説・オタク知識の展開に専念しろ。{half_turns + 1}個目のセリフ以降から、自慢話や煽りを解放してよいが、それらもニュースの文脈に関連付けた内容にしろ。\n5. {talk_turns}個のセリフ全体で、ストーリーやトークの流れが起承転結で繋がるようにしろ。各セリフは必ず2文〜3文（80〜130文字程度）の少し長めの構成とし、1文をだらだら長くするのではなく、適度に「。」で区切ることで、表示した際の読みやすさと発話の自然な息継ぎ（ポーズ）を両立しろ。\n6. セリフの間で同じ内容やキーワード、言い回しを何度も繰り返すのは【完全禁止】とする。毎回新しい情報やディテール、異なる視点からのオタク的な解説、または視聴者への新しいツッコミなどを展開して、話のバリエーションを豊かにしろ。"""
         
+    # メガネ着用時（Gemini Mode）の動的切り替え
+    if getattr(shared_state, "glasses_on", False):
+        print(f"[🧠 Gemini Mode] Gemini (モデル: {config.get('gemini', {}).get('model', 'gemini-1.5-flash')}) でセリフを生成するし！")
+        try:
+            gemini_messages = [
+                {"role": "system", "content": system_content},
+                {"role": "user", "content": ruri_prompt}
+            ]
+            raw_content = call_gemini_api(gemini_messages, temperature=0.8, max_tokens=4096)
+            talk_list = parse_json_array(raw_content)
+            if talk_list:
+                return [unify_first_person_pronoun(t) for t in talk_list]
+            print(f"[WARNING] Geminiの応答パース失敗。RAW:\n{raw_content}")
+        except Exception as e:
+            print(f"[ERROR] Geminiでの生成に失敗したし。Ollamaへフォールバックするね: {e}")
+
     payload = {
+
         "model": MODEL_NAME,
         "messages": [
             {"role": "system", "content": system_content},
@@ -382,7 +460,20 @@ def generate_comment_reply(user_name, user_comment):
         "content": f"（リスナー「{user_name}」からのコメント）\n{user_comment}"
     })
     
+    # メガネ着用時（Gemini Mode）の動的切り替え
+    if getattr(shared_state, "glasses_on", False):
+        print(f"[🧠 Gemini Mode] Gemini (モデル: {config.get('gemini', {}).get('model', 'gemini-1.5-flash')}) でコメント返答を生成するし！")
+        try:
+            reply = call_gemini_api(messages, temperature=0.8, max_tokens=512)
+            if reply:
+                if reply.startswith('"') and reply.endswith('"'):
+                    reply = reply[1:-1].strip()
+                return unify_first_person_pronoun(reply)
+        except Exception as e:
+            print(f"[ERROR] Geminiでの返答生成に失敗したし。Ollamaへフォールバックするね: {e}")
+
     payload = {
+
         "model": MODEL_NAME,
         "messages": messages,
         "stream": False,
@@ -431,7 +522,20 @@ def generate_comment_reply_with_search(user_name, user_comment, keyword, search_
         "content": f"（リスナー「{user_name}」からの質問）\n{user_comment}"
     })
     
+    # メガネ着用時（Gemini Mode）の動的切り替え
+    if getattr(shared_state, "glasses_on", False):
+        print(f"[🧠 Gemini Mode] Gemini (モデル: {config.get('gemini', {}).get('model', 'gemini-1.5-flash')}) で検索返答を生成するし！")
+        try:
+            reply = call_gemini_api(messages, temperature=0.8, max_tokens=512)
+            if reply:
+                if reply.startswith('"') and reply.endswith('"'):
+                    reply = reply[1:-1].strip()
+                return unify_first_person_pronoun(reply)
+        except Exception as e:
+            print(f"[ERROR] Geminiでの検索返答生成に失敗したし。Ollamaへフォールバックするね: {e}")
+
     payload = {
+
         "model": MODEL_NAME,
         "messages": messages,
         "stream": False,

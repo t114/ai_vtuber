@@ -25,6 +25,14 @@ def update_obs_overlay(mode, ruri_msg, topic_title="", user_name="", user_commen
     except Exception as e:
         print(f"[ERROR] Unity OSC送信中にエラーが発生したし: {e}")
 
+    # Unity OSCへのメガネ送信
+    try:
+        import shared_state
+        from unity_osc import send_unity_glasses
+        send_unity_glasses(getattr(shared_state, "glasses_on", False))
+    except Exception as e:
+        print(f"[ERROR] Unity OSC メガネ送信中にエラーが発生したし: {e}")
+
     # 感情論理名からVTS表情ファイル名への解決
 
     vts_config = config.get("vts", {})
@@ -54,7 +62,8 @@ def update_obs_overlay(mode, ruri_msg, topic_title="", user_name="", user_commen
         "ruri_msg": ruri_msg,
         "voice_data": voice_data,
         "voice_id": voice_id,
-        "emotion": expression_file
+        "emotion": expression_file,
+        "glasses_on": getattr(shared_state, "glasses_on", False)
     }
     try:
         with open("ruri_status.json", "w", encoding="utf-8") as f:
@@ -71,6 +80,10 @@ def create_premium_overlay_html():
     vts_enabled = "true" if vts_config.get("enabled", True) else "false"
     vts_port = str(vts_config.get("port", 8001))
     vts_emotions = json.dumps(vts_config.get("emotions", {}), ensure_ascii=False)
+    
+    gemini_config = config.get("gemini", {}) or {}
+    glasses_vts_expr = gemini_config.get("glasses_vts_expression", "glasses.exp3.json")
+
     
     html_content = r"""<!DOCTYPE html>
 <html lang="ja">
@@ -206,6 +219,7 @@ def create_premium_overlay_html():
             box-shadow: 
                 0 8px 32px rgba(0, 0, 0, 0.5),
                 0 0 15px var(--border-glow);
+            transition: all 0.5s ease;
         }
 
         .ruri-label {
@@ -218,6 +232,7 @@ def create_premium_overlay_html():
             display: flex;
             align-items: center;
             gap: 6px;
+            transition: all 0.5s ease;
         }
 
         .ruri-label::after {
@@ -226,6 +241,7 @@ def create_premium_overlay_html():
             flex-grow: 1;
             background: linear-gradient(90deg, rgba(255, 0, 127, 0.3), transparent);
             margin-left: 10px;
+            transition: all 0.5s ease;
         }
 
         .ruri-msg {
@@ -266,6 +282,50 @@ def create_premium_overlay_html():
             margin-bottom: 12px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             padding-bottom: 6px;
+        }
+
+        /* Geminiモード時のテーマ切り替え */
+        .balloon-card.ruri-balloon.gemini-mode {
+            border-left: 6px solid #b026ff !important;
+            box-shadow: 
+                0 8px 32px rgba(0, 0, 0, 0.5),
+                0 0 15px rgba(176, 38, 255, 0.5) !important;
+        }
+        
+        .balloon-card.ruri-balloon.gemini-mode .ruri-label {
+            color: #d896ff !important;
+            text-shadow: 0 0 8px rgba(176, 38, 255, 0.6) !important;
+        }
+
+        .balloon-card.ruri-balloon.gemini-mode .ruri-label::after {
+            background: linear-gradient(90deg, rgba(176, 38, 255, 0.4), transparent) !important;
+        }
+
+        /* Geminiモードインジケーター */
+        .gemini-indicator {
+            display: none;
+            background: rgba(176, 38, 255, 0.25);
+            color: #e5b3ff;
+            border: 1px solid rgba(176, 38, 255, 0.5);
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            font-weight: 900;
+            margin-left: 10px;
+            animation: pulse 2.5s infinite;
+        }
+
+        .balloon-card.ruri-balloon.gemini-mode .gemini-indicator {
+            display: inline-flex;
+            align-items: center;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; box-shadow: 0 0 2px rgba(176, 38, 255, 0.2); }
+            50% { opacity: 1; box-shadow: 0 0 8px rgba(176, 38, 255, 0.6); }
+            100% { opacity: 0.6; box-shadow: 0 0 2px rgba(176, 38, 255, 0.2); }
         }
 
         /* アニメーション制御 */
@@ -331,12 +391,15 @@ def create_premium_overlay_html():
         const vtsEnabled = __VTS_ENABLED__;
         const vtsPort = __VTS_PORT__;
         const vtsEmotionsMap = __VTS_EMOTIONS__;
+        const glassesVtsExpression = "__GLASSES_VTS_EXPR__";
 
         let vtsWs = null;
         let vtsToken = localStorage.getItem('ruri_vts_token') || "";
         let vtsAuthenticated = false;
         let vtsActiveExpressions = new Set();
         let currentEmotion = "neutral";
+        let glassesStateLocal = false;
+        let lastGlassesState = false;
 
         if (vtsEnabled) {
             connectVTS();
@@ -371,6 +434,8 @@ def create_premium_overlay_html():
                                 if (currentEmotion !== "neutral") {
                                     setVTSExpression(currentEmotion);
                                 }
+                                // 初期接続完了時にメガネ状態を同期
+                                syncVTSGlasses(glassesStateLocal);
                             } else {
                                 console.error("[VTS] Authentication failed:", msg.data.reason);
                                 localStorage.removeItem('ruri_vts_token');
@@ -512,21 +577,22 @@ def create_premium_overlay_html():
         function setVTSExpression(emotionOrFile) {
             if (!vtsEnabled || !vtsAuthenticated || !vtsWs || vtsWs.readyState !== WebSocket.OPEN) return;
             
-            // 感情論理名から表情ファイル名への解決（"neutral" のように空文字に対応するキーも正しく処理する）
+            // 感情論理名から表情ファイル名への解決
             const targetExpression = (emotionOrFile in vtsEmotionsMap) ? vtsEmotionsMap[emotionOrFile] : (emotionOrFile || "");
             
             console.log(`[VTS] setVTSExpression: emotionOrFile="${emotionOrFile}", targetExpression="${targetExpression}"`);
             
             // 1. ターゲット表情以外の現在アクティブな表情をすべてOFFにする
+            // ※ メガネ用表情ファイル（glassesVtsExpression）は排他制御の対象から除外！
             for (const activeExpr of vtsActiveExpressions) {
-                if (activeExpr !== targetExpression) {
+                if (activeExpr !== targetExpression && activeExpr !== glassesVtsExpression) {
                     sendExpressionActivation(activeExpr, false);
                     console.log(`[VTS] Queued deactivation for: ${activeExpr}`);
                 }
             }
             
-            // 2. ターゲット表情をONにする（空文字でない場合のみ）
-            if (targetExpression) {
+            // 2. ターゲット表情をONにする（空文字でない、かつメガネ用表情ファイルでない場合のみ）
+            if (targetExpression && targetExpression !== glassesVtsExpression) {
                 if (!vtsActiveExpressions.has(targetExpression)) {
                     sendExpressionActivation(targetExpression, true);
                     console.log(`[VTS] Queued activation for: ${targetExpression}`);
@@ -534,6 +600,27 @@ def create_premium_overlay_html():
                     console.log(`[VTS] Expression already active: ${targetExpression}`);
                 }
             }
+        }
+
+        function syncVTSGlasses(isGlassesOn) {
+            if (!vtsEnabled || !vtsAuthenticated || !vtsWs || vtsWs.readyState !== WebSocket.OPEN || !glassesVtsExpression) return;
+            
+            if (isGlassesOn !== lastGlassesState) {
+                lastGlassesState = isGlassesOn;
+                sendExpressionActivation(glassesVtsExpression, isGlassesOn);
+                console.log(`[VTS] Sent glasses activation: ${glassesVtsExpression} -> ${isGlassesOn}`);
+            }
+        }
+
+        function updateUIForGlasses(isGlassesOn) {
+            const ruriBalloons = document.querySelectorAll('.ruri-balloon');
+            ruriBalloons.forEach(el => {
+                if (isGlassesOn) {
+                    el.classList.add('gemini-mode');
+                } else {
+                    el.classList.remove('gemini-mode');
+                }
+            });
         }
 
         let currentMode = "";
@@ -589,10 +676,19 @@ def create_premium_overlay_html():
                     let msgChanged = data.ruri_msg !== currentRuriMsg;
                     let voiceChanged = data.voice_data && data.voice_id && (data.voice_id !== currentVoiceId);
                     let emotionChanged = (data.emotion !== undefined) && (data.emotion !== currentEmotion);
- 
+  
                     if (emotionChanged) {
                         currentEmotion = data.emotion;
                         setVTSExpression(currentEmotion);
+                    }
+
+                    // メガネ状態（Glasses ON）の同期
+                    if (data.glasses_on !== undefined) {
+                        syncVTSGlasses(data.glasses_on);
+                        if (data.glasses_on !== glassesStateLocal) {
+                            glassesStateLocal = data.glasses_on;
+                            updateUIForGlasses(glassesStateLocal);
+                        }
                     }
 
                     // モードの切り替え、または全体更新が必要な場合
@@ -632,6 +728,7 @@ def create_premium_overlay_html():
 
         function renderLayout(data) {
             container.innerHTML = "";
+            const geminiClass = glassesStateLocal ? "gemini-mode" : "";
 
             if (data.mode === "chat") {
                 container.innerHTML = `
@@ -641,20 +738,26 @@ def create_premium_overlay_html():
                             <div class="user-msg">${data.user_comment}</div>
                         </div>
                     </div>
-                    <div class="balloon-card ruri-balloon">
+                    <div class="balloon-card ruri-balloon ${geminiClass}">
                         <div class="inner-wrapper">
-                            <div class="ruri-label">💖 ruri.sys [MAX_MEM]</div>
+                            <div class="ruri-label">
+                                💖 ruri.sys [MAX_MEM]
+                                <span class="gemini-indicator">🔮 Gemini Mode</span>
+                            </div>
                             <div class="ruri-msg" id="ruri-text-el">${data.ruri_msg}</div>
                         </div>
                     </div>
                 `;
             } else {
                 container.innerHTML = `
-                    <div class="balloon-card ruri-balloon">
+                    <div class="balloon-card ruri-balloon ${geminiClass}">
                         <div class="inner-wrapper">
                             <div class="topic-badge">Live Topic</div>
                             <div class="topic-title">📻 ${data.topic}</div>
-                            <div class="ruri-label">💖 ruri.sys [MAX_MEM]</div>
+                            <div class="ruri-label">
+                                💖 ruri.sys [MAX_MEM]
+                                <span class="gemini-indicator">🔮 Gemini Mode</span>
+                            </div>
                             <div class="ruri-msg" id="ruri-text-el">${data.ruri_msg}</div>
                         </div>
                     </div>
@@ -673,6 +776,7 @@ def create_premium_overlay_html():
         html_content = html_content.replace("__VTS_ENABLED__", vts_enabled)
         html_content = html_content.replace("__VTS_PORT__", vts_port)
         html_content = html_content.replace("__VTS_EMOTIONS__", vts_emotions)
+        html_content = html_content.replace("__GLASSES_VTS_EXPR__", glasses_vts_expr)
         
         with open("comment.html", "w", encoding="utf-8") as f:
             f.write(html_content)
@@ -709,3 +813,5 @@ def start_http_server():
             
     server_thread = threading.Thread(target=run_server, daemon=True)
     server_thread.start()
+
+
